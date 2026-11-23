@@ -16,6 +16,7 @@ namespace SnowDesk
         private static readonly Dictionary<string, string> English = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "Kış", "Winter" },
+            { "Tamam", "OK" },
             { "Pencerelerin üzerinde biriken kar ve kış süsleri.", "Snow that settles on windows, with winter decorations." },
             { "Yaz", "Summer" },
             { "Yaz sağanağı, su birikintileri ve yaz süsleri.", "Summer showers, puddles, and seasonal decorations." },

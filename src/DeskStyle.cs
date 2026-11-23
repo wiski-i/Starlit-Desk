@@ -138,6 +138,29 @@ namespace SnowDesk
             return glyph;
         }
 
+        /// <summary>Gives a tray or context menu the app palette; the default renderer is light.</summary>
+        internal static void ThemeMenu(ToolStripDropDown menu)
+        {
+            menu.Renderer = new DeskMenuRenderer();
+            menu.HandleCreated += (sender, e) => SetFrameAttribute(menu.Handle, 33, 3);
+            foreach (ToolStripItem item in menu.Items)
+            {
+                var parent = item as ToolStripDropDownItem;
+                if (parent != null) ThemeMenu(parent.DropDown);
+            }
+        }
+
+        /// <summary>Dark caption and border, matching the window background.</summary>
+        internal static void DarkFrame(Form form)
+        {
+            const int ImmersiveDarkMode = 20, BorderColor = 34, CaptionColor = 35, TextColor = 36;
+            if (SystemInformation.HighContrast) return;
+            if (SetFrameAttribute(form.Handle, ImmersiveDarkMode, 1) != 0) SetFrameAttribute(form.Handle, 19, 1);
+            SetFrameAttribute(form.Handle, BorderColor, ColorTranslator.ToWin32(Border));
+            SetFrameAttribute(form.Handle, CaptionColor, ColorTranslator.ToWin32(form.BackColor));
+            SetFrameAttribute(form.Handle, TextColor, ColorTranslator.ToWin32(Text));
+        }
+
         internal static int SetFrameAttribute(IntPtr window, int attribute, int value)
         {
             return DwmSetWindowAttribute(window, attribute, ref value, sizeof(int));
@@ -421,6 +444,24 @@ namespace SnowDesk
                 e.Graphics.FillPath(fill, shape);
         }
 
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = e.Item.Enabled ? DeskStyle.Text : DeskStyle.Muted;
+            base.OnRenderItemText(e);
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            e.ArrowColor = DeskStyle.Muted;
+            base.OnRenderArrow(e);
+        }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            int y = e.Item.Height / 2;
+            using (var pen = new Pen(DeskStyle.Border)) e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
+        }
+
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
         {
             Rectangle slot = e.ImageRectangle;
@@ -644,5 +685,46 @@ namespace SnowDesk
             });
         }
 
+    }
+
+    /// <summary>Short notice in the app palette instead of the light system message box.</summary>
+    internal sealed class DeskNotice : Form
+    {
+        private DeskNotice(string text, string caption)
+        {
+            const int Width_ = 380, Gutter = 22;
+            Text = caption;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+            BackColor = DeskStyle.Background;
+            Font = new Font("Segoe UI", 10f);
+            Size body = TextRenderer.MeasureText(text, Font, new Size(Width_ - Gutter * 2, 0),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            var label = new Label
+            {
+                Text = text, UseMnemonic = false, ForeColor = DeskStyle.Text,
+                Bounds = new Rectangle(Gutter, 20, Width_ - Gutter * 2, body.Height + 4)
+            };
+            Button ok = DeskStyle.Button(UiText.Get("Tamam"), true);
+            ok.Width = 96;
+            ok.Location = new Point(Width_ - Gutter - ok.Width, label.Bottom + 20);
+            ok.DialogResult = DialogResult.OK;
+            Controls.Add(label);
+            Controls.Add(ok);
+            AcceptButton = CancelButton = ok;
+            ClientSize = new Size(Width_, ok.Bottom + 20);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            DeskStyle.DarkFrame(this);
+        }
+
+        internal static void Show(IWin32Window owner, string text, string caption)
+        {
+            using (var notice = new DeskNotice(text, caption)) notice.ShowDialog(owner);
+        }
     }
 }

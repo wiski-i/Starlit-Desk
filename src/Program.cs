@@ -600,6 +600,7 @@ namespace SnowDesk
                 decorations, manual, orbitActions, startup,
                 new Forms.ToolStripSeparator(), new Forms.ToolStripMenuItem(UiText.Get("Çıkış"), null, (sender, e) => ExitThread())
             });
+            DeskStyle.ThemeMenu(menu);
             menu.Opening += delegate
             {
                 DesktopTheme theme = settings.ThemeFor("", DateTime.Today);

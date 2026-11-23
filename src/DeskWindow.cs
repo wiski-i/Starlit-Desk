@@ -485,7 +485,7 @@ namespace SnowDesk
                     language.SelectedIndex = settings.EnglishUi ? 1 : 0;
                     return;
                 }
-                MessageBox.Show(this, UiText.Get("Dil bir sonraki açılışta değişecek."), caption);
+                DeskNotice.Show(this, UiText.Get("Dil bir sonraki açılışta değişecek."), caption);
             };
         }
 
@@ -651,21 +651,7 @@ namespace SnowDesk
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            const int ImmersiveDarkMode = 20;
-            const int BorderColor = 34;
-            const int CaptionColor = 35;
-            const int TextColor = 36;
-            if (SystemInformation.HighContrast) return;
-            if (DeskStyle.SetFrameAttribute(Handle, ImmersiveDarkMode, 1) != 0)
-                DeskStyle.SetFrameAttribute(Handle, 19, 1);
-            SetCaptionColor(BorderColor, DeskStyle.Border);
-            SetCaptionColor(CaptionColor, BackColor);
-            SetCaptionColor(TextColor, DeskStyle.Text);
-        }
-
-        private void SetCaptionColor(int attribute, Color color)
-        {
-            DeskStyle.SetFrameAttribute(Handle, attribute, ColorTranslator.ToWin32(color));
+            DeskStyle.DarkFrame(this);
         }
 
         protected override void Dispose(bool disposing)
