@@ -10,7 +10,7 @@ using Forms = System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Starlit Desk")]
 [assembly: System.Reflection.AssemblyProduct("Starlit Desk")]
 [assembly: System.Reflection.AssemblyDescription("Offline desktop effects for Windows")]
-[assembly: System.Reflection.AssemblyVersion("1.13.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.15.0.0")]
 
 namespace SnowDesk
 {
@@ -69,7 +69,7 @@ namespace SnowDesk
                 }
                 catch (Exception error)
                 {
-                    Forms.MessageBox.Show("Starlit Desk başlatılamadı. " + error.Message, "Starlit Desk",
+                    Forms.MessageBox.Show(UiText.Get("Starlit Desk başlatılamadı. ") + error.Message, "Starlit Desk",
                         Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Error);
                 }
                 finally { instance.ReleaseMutex(); }
@@ -79,6 +79,7 @@ namespace SnowDesk
         internal Program(Settings preferences = null)
         {
             settings = preferences ?? Settings.Load();
+            UiText.UseEnglish = settings.EnglishUi;
             effectiveRate = settings.Rate;
             frameClock = new FrameClock(RunOnUiThread, Render, settings.Rate);
             windowsTimer = new Forms.Timer { Interval = 100 };
@@ -91,7 +92,7 @@ namespace SnowDesk
             tray = new Forms.NotifyIcon
             {
                 Icon = icon,
-                Text = "Starlit Desk - Efekt açık",
+                Text = UiText.Get("Starlit Desk - Efekt açık"),
                 ContextMenuStrip = CreateMenu(),
                 Visible = true
             };
@@ -253,8 +254,6 @@ namespace SnowDesk
             bool onDesktop = active && Desktop.DesktopHasFocus(foreground);
             ApplyForegroundRules(foreground);
             ApplyProfiles();
-            if (active && settings.IconDust) desktopIcons.Refresh(onDesktop, ShellChanged);
-
             var size = new Drawing.Size();
             foreach (Overlay overlay in overlays)
             {
@@ -266,8 +265,9 @@ namespace SnowDesk
                     overlay.Close();
                     continue;
                 }
-                size.Width = Math.Max(size.Width, overlay.Bounds.Width);
-                size.Height = Math.Max(size.Height, overlay.Bounds.Height);
+                Drawing.Rectangle extent = overlay.RenderBounds;
+                size.Width = Math.Max(size.Width, extent.Width);
+                size.Height = Math.Max(size.Height, extent.Height);
             }
 
             if (size.IsEmpty)
@@ -286,7 +286,9 @@ namespace SnowDesk
 
             Drawing.Rectangle dashboardBounds = DashboardBounds();
             bool needsGeometry = overlays.Exists(item => item.Active && item.Scene.UsesWindowGeometry(item.Options));
-            var windows = needsGeometry || settings.IconDust || !dashboardBounds.IsEmpty ?
+            bool needsIcons = settings.IconDust && overlays.Exists(item => item.Active && item.SupportsIconDust);
+            if (needsIcons) desktopIcons.Refresh(onDesktop, ShellChanged);
+            var windows = needsGeometry || needsIcons || !dashboardBounds.IsEmpty ?
                 Desktop.ReadWindows(ShellChanged, shellFocus) : new List<Desktop.WindowBounds>();
             sceneGeometry = windows;
             UpdateShield(windows, dashboardBounds);
@@ -295,7 +297,8 @@ namespace SnowDesk
                 if (!overlay.Active) continue;
                 AttachTravel(overlay);
                 UpdateSceneGeometry(overlay);
-                if (settings.IconDust) overlay.Dust.Update(desktopIcons.Bounds, windows, overlay.Bounds, onDesktop);
+                if (needsIcons && overlay.SupportsIconDust)
+                    overlay.Dust.Update(desktopIcons.Bounds, windows, overlay.Bounds, onDesktop);
                 overlay.Reveal(frameSurface, dashboardShield);
                 var popup = windows.Find(item => item.IsShellPopup && overlay.Contains(new Desktop.Point
                 {
@@ -331,29 +334,37 @@ namespace SnowDesk
             lastFrame = now;
             Desktop.GetCursorPos(out cursor);
             Drawing.Rectangle dashboardBounds = DashboardBounds();
+            bool extentChanged = false, needsIcons = false;
             foreach (Overlay overlay in overlays)
             {
                 if (!overlay.IsVisible) continue;
+                bool wasFactory = overlay.Factory != null;
                 if (overlay.AdvanceTransition(elapsed))
                 {
                     AttachTravel(overlay);
                     UpdateSceneGeometry(overlay);
+                    extentChanged |= wasFactory != (overlay.Factory != null);
                 }
                 SnowField snow = overlay.Snow;
                 if (snow != null && snow.IsHoldingTree)
                     snow.DragTree(cursor, elapsed, Desktop.PrimaryButtonDown());
                 overlay.Scene.Advance(elapsed, overlay.Options, cursor);
-                if (settings.IconDust) overlay.Dust.Advance(elapsed);
+                if (settings.IconDust && overlay.SupportsIconDust)
+                {
+                    overlay.Dust.Advance(elapsed);
+                    needsIcons = true;
+                }
             }
             foreach (ScreenTransfer transfer in transfers) transfer.Target.Receive(transfer.Particle);
             transfers.Clear();
-            if (settings.IconDust && Desktop.PrimaryButtonDown() && Desktop.DesktopHasFocus(Desktop.GetForegroundWindow()))
+            if (extentChanged) RefreshDesktop(null, EventArgs.Empty);
+            if (needsIcons && Desktop.PrimaryButtonDown() && Desktop.DesktopHasFocus(Desktop.GetForegroundWindow()))
                 desktopIcons.Refresh(true, ShellChanged);
             foreach (Overlay overlay in overlays)
             {
                 if (!overlay.IsVisible) continue;
                 overlay.RenderFrame(frameSurface, dashboardShield);
-                overlay.UpdateTreeTarget(dashboardBounds);
+                overlay.UpdateInputTargets(dashboardBounds);
             }
         }
 
@@ -512,7 +523,7 @@ namespace SnowDesk
         internal void ToggleScene()
         {
             running = !running;
-            tray.Text = running ? "Starlit Desk - Efekt açık" : "Starlit Desk - Duraklatıldı";
+            tray.Text = running ? UiText.Get("Starlit Desk - Efekt açık") : UiText.Get("Starlit Desk - Duraklatıldı");
             if (running) SetHooks();
             else StopHooks();
             RefreshDesktop(null, EventArgs.Empty);
@@ -522,18 +533,18 @@ namespace SnowDesk
         private Forms.ContextMenuStrip CreateMenu()
         {
             var menu = new Forms.ContextMenuStrip();
-            var toggle = new Forms.ToolStripMenuItem("Duraklat", null, (sender, e) => ToggleScene());
-            var wind = new Forms.ToolStripMenuItem("Rüzgâr", null, (sender, e) =>
+            var toggle = new Forms.ToolStripMenuItem(UiText.Get("Duraklat"), null, (sender, e) => ToggleScene());
+            var wind = new Forms.ToolStripMenuItem(UiText.Get("Rüzgâr"), null, (sender, e) =>
             {
                 settings.Wind = !settings.Wind;
                 SaveSettings();
             });
-            var sweep = new Forms.ToolStripMenuItem("İmleçle karı dağıt", null, (sender, e) =>
+            var sweep = new Forms.ToolStripMenuItem(UiText.Get("İmleçle karı dağıt"), null, (sender, e) =>
             {
                 settings.CursorSweep = !settings.CursorSweep;
                 SaveSettings();
             });
-            var ledges = new Forms.ToolStripMenuItem("Pencere ve menülerde kar", null, delegate
+            var ledges = new Forms.ToolStripMenuItem(UiText.Get("Pencere ve menülerde kar"), null, delegate
             {
                 if (settings.ThemeFor("", DateTime.Today) == DesktopTheme.Space)
                 {
@@ -542,69 +553,76 @@ namespace SnowDesk
                 }
                 else SetWindowLedges(!settings.WindowLedges);
             });
-            var startup = new Forms.ToolStripMenuItem("Windows ile başlat", null, (sender, e) => ToggleStartup());
-            var themes = new Forms.ToolStripMenuItem("Masaüstü teması") { Available = DesktopTheme.All.Count > 1 };
+            var startup = new Forms.ToolStripMenuItem(UiText.Get("Windows ile başlat"), null, (sender, e) => ToggleStartup());
+            var themes = new Forms.ToolStripMenuItem(UiText.Get("Masaüstü teması")) { Available = DesktopTheme.All.Count > 1 };
             foreach (DesktopTheme theme in DesktopTheme.All)
             {
                 var option = new Forms.ToolStripMenuItem(theme.Name, null, (sender, e) => SelectTheme(theme));
                 themes.DropDownOpening += (sender, e) => option.Checked = settings.ThemeFor("", DateTime.Today) == theme;
                 themes.DropDownItems.Add(option);
             }
-            var screens = new Forms.ToolStripMenuItem("Ekranlar");
+            var screens = new Forms.ToolStripMenuItem(UiText.Get("Ekranlar"));
             FillScreenMenu(screens);
             screens.DropDownOpening += (sender, e) => FillScreenMenu(screens);
-            var density = new Forms.ToolStripMenuItem("Kar yoğunluğu");
-            AddOption(density, "Hafif", 0, () => settings.Density, value => settings.Density = value);
-            AddOption(density, "Orta", 1, () => settings.Density, value => settings.Density = value);
-            AddOption(density, "Yoğun", 2, () => settings.Density, value => settings.Density = value);
-            var frameRate = new Forms.ToolStripMenuItem("Kare hızı");
-            AddOption(frameRate, "Ekonomik (20 FPS)", 20, () => settings.Rate, SetFrameRate);
-            AddOption(frameRate, "Dengeli (30 FPS)", 30, () => settings.Rate, SetFrameRate);
-            AddOption(frameRate, "Akıcı (60 FPS)", 60, () => settings.Rate, SetFrameRate);
-            var decorations = new Forms.ToolStripMenuItem("Süslemeler");
-            AddEffect(decorations, "Yılbaşı ağaçları", Effect.Trees);
-            AddEffect(decorations, "Noel Baba'nın kızağı", Effect.Sleigh);
-            AddEffect(decorations, "Yürüyen Noel Baba", Effect.Santa);
-            AddEffect(decorations, "Kar küreme aracı", Effect.Plow);
-            AddEffect(decorations, "Teleferik", Effect.Gondola);
-            var icicles = new Forms.ToolStripMenuItem("Buz sarkıtları", null, delegate
+            var density = new Forms.ToolStripMenuItem(UiText.Get("Kar yoğunluğu"));
+            AddOption(density, UiText.Get("Hafif"), 0, () => settings.Density, value => settings.Density = value);
+            AddOption(density, UiText.Get("Orta"), 1, () => settings.Density, value => settings.Density = value);
+            AddOption(density, UiText.Get("Yoğun"), 2, () => settings.Density, value => settings.Density = value);
+            var frameRate = new Forms.ToolStripMenuItem(UiText.Get("Kare hızı"));
+            AddOption(frameRate, UiText.Get("Ekonomik (20 FPS)"), 20, () => settings.Rate, SetFrameRate);
+            AddOption(frameRate, UiText.Get("Dengeli (30 FPS)"), 30, () => settings.Rate, SetFrameRate);
+            AddOption(frameRate, UiText.Get("Akıcı (60 FPS)"), 60, () => settings.Rate, SetFrameRate);
+            var decorations = new Forms.ToolStripMenuItem(UiText.Get("Süslemeler"));
+            AddEffect(decorations, UiText.Get("Yılbaşı ağaçları"), Effect.Trees);
+            AddEffect(decorations, UiText.Get("Noel Baba'nın kızağı"), Effect.Sleigh);
+            AddEffect(decorations, UiText.Get("Yürüyen Noel Baba"), Effect.Santa);
+            AddEffect(decorations, UiText.Get("Kar küreme aracı"), Effect.Plow);
+            AddEffect(decorations, UiText.Get("Teleferik"), Effect.Gondola);
+            var icicles = new Forms.ToolStripMenuItem(UiText.Get("Buz sarkıtları"), null, delegate
             {
                 settings.Icicles = !settings.Icicles;
                 SaveSettings();
             });
             decorations.DropDownItems.Add(icicles);
             decorations.DropDownOpening += delegate { icicles.Checked = settings.Icicles; };
-            var manual = new Forms.ToolStripMenuItem("Efekt başlat");
+            var manual = new Forms.ToolStripMenuItem(UiText.Get("Efekt başlat"));
             foreach (SnowAction action in SnowAction.All)
                 manual.DropDownItems.Add(new Forms.ToolStripMenuItem(action.Name, null,
                     (sender, e) => RunSnowAction(action)));
-            var orbitActions = new Forms.ToolStripMenuItem("Uzay efektleri");
+            var orbitActions = new Forms.ToolStripMenuItem(UiText.Get("Uzay efektleri"));
             foreach (SpaceAction action in SpaceAction.All)
                 orbitActions.DropDownItems.Add(new Forms.ToolStripMenuItem(action.Name, null,
                     (sender, e) => RunSpaceAction(action)));
             menu.Items.AddRange(new Forms.ToolStripItem[]
             {
-                new Forms.ToolStripMenuItem("Kontrol panelini aç", null, (sender, e) => ShowDashboard()),
+                new Forms.ToolStripMenuItem(UiText.Get("Kontrol panelini aç"), null, (sender, e) => ShowDashboard()),
                 toggle, new Forms.ToolStripSeparator(), themes, screens, density, frameRate, sweep, ledges, wind,
                 decorations, manual, orbitActions, startup,
-                new Forms.ToolStripSeparator(), new Forms.ToolStripMenuItem("Çıkış", null, (sender, e) => ExitThread())
+                new Forms.ToolStripSeparator(), new Forms.ToolStripMenuItem(UiText.Get("Çıkış"), null, (sender, e) => ExitThread())
             });
             menu.Opening += delegate
             {
                 DesktopTheme theme = settings.ThemeFor("", DateTime.Today);
                 bool winter = theme == DesktopTheme.Winter;
                 bool space = theme == DesktopTheme.Space;
+                bool factory = theme == DesktopTheme.Factory;
                 screens.Available = Forms.Screen.AllScreens.Length > 1;
                 decorations.Available = manual.Available = winter;
                 orbitActions.Available = space;
-                wind.Available = !space;
-                density.Text = space ? "Yıldız yoğunluğu" : winter ? "Kar yoğunluğu" : theme == DesktopTheme.Summer ? "Yağmur yoğunluğu" :
-                    theme == DesktopTheme.Autumn ? "Yaprak yoğunluğu" : "Çiçek yaprağı yoğunluğu";
-                ledges.Text = space ? "Pencerelerin arkasında" : winter ? "Pencere ve menülerde kar" : theme == DesktopTheme.Summer ? "Pencerelerde su" :
-                    theme == DesktopTheme.Autumn ? "Pencerelerde yaprak" : "Pencerelerde çiçek yaprağı";
-                sweep.Text = space ? "Kozmik tozu imleçle savur" : winter ? "İmleçle karı dağıt" :
-                    theme == DesktopTheme.Summer ? "İmleçle suyu dağıt" : "İmleçle yaprakları savur";
-                toggle.Text = running ? "Duraklat" : "Devam et";
+                wind.Available = !space && !factory;
+                density.Available = ledges.Available = sweep.Available = !factory;
+                density.Text = UiText.Get(space ? "Yıldız yoğunluğu"
+                    : winter ? "Kar yoğunluğu"
+                    : theme == DesktopTheme.Summer ? "Yağmur yoğunluğu"
+                    : theme == DesktopTheme.Autumn ? "Yaprak yoğunluğu" : "Çiçek yaprağı yoğunluğu");
+                ledges.Text = UiText.Get(space ? "Pencerelerin arkasında"
+                    : winter ? "Pencere ve menülerde kar"
+                    : theme == DesktopTheme.Summer ? "Pencerelerde su"
+                    : theme == DesktopTheme.Autumn ? "Pencerelerde yaprak" : "Pencerelerde çiçek yaprağı");
+                sweep.Text = UiText.Get(space ? "Kozmik tozu imleçle savur"
+                    : winter ? "İmleçle karı dağıt"
+                    : theme == DesktopTheme.Summer ? "İmleçle suyu dağıt" : "İmleçle yaprak savur");
+                toggle.Text = running ? UiText.Get("Duraklat") : UiText.Get("Devam et");
                 wind.Checked = settings.Wind;
                 sweep.Checked = settings.CursorSweep;
                 ledges.Checked = space ? settings.SpaceOcclusion : settings.WindowLedges;
@@ -636,8 +654,8 @@ namespace SnowDesk
             int digits = name.Length;
             while (digits > 0 && char.IsDigit(name[digits - 1])) digits--;
             string number = digits < name.Length ? name.Substring(digits) : "?";
-            return "Ekran " + number + " · " + screen.Bounds.Width + "×" + screen.Bounds.Height +
-                (screen.Primary ? " · ana ekran" : "");
+            return UiText.Get("Ekran ") + number + " · " + screen.Bounds.Width + "×" + screen.Bounds.Height +
+                (screen.Primary ? " · " + UiText.Get("ana ekran") : "");
         }
 
         internal void RunSnowAction(SnowAction action)
@@ -718,13 +736,19 @@ namespace SnowDesk
             group.DropDownItems.Add(item);
         }
 
-        internal void SaveSettings()
+        internal bool SaveSettings()
         {
-            try { settings.Save(); }
-            catch (IOException error) { ShowTrayError("Ayarlar kaydedilemedi", error); }
-            catch (UnauthorizedAccessException error) { ShowTrayError("Ayarlar kaydedilemedi", error); }
+            bool saved = false;
+            try
+            {
+                settings.Save();
+                saved = true;
+            }
+            catch (IOException error) { ShowTrayError(UiText.Get("Ayarlar kaydedilemedi"), error); }
+            catch (UnauthorizedAccessException error) { ShowTrayError(UiText.Get("Ayarlar kaydedilemedi"), error); }
             if (overlays.Count != 0) RefreshDesktop(null, EventArgs.Empty);
             SyncDashboard();
+            return saved;
         }
 
         internal static bool HasStartup()
@@ -753,9 +777,9 @@ namespace SnowDesk
                     else key.SetValue(StartupValue, "\"" + Forms.Application.ExecutablePath + "\" --background");
                 }
             }
-            catch (IOException error) { ShowTrayError("Başlangıç ayarı değiştirilemedi", error); }
-            catch (UnauthorizedAccessException error) { ShowTrayError("Başlangıç ayarı değiştirilemedi", error); }
-            catch (System.Security.SecurityException error) { ShowTrayError("Başlangıç ayarı değiştirilemedi", error); }
+            catch (IOException error) { ShowTrayError(UiText.Get("Başlangıç ayarı değiştirilemedi"), error); }
+            catch (UnauthorizedAccessException error) { ShowTrayError(UiText.Get("Başlangıç ayarı değiştirilemedi"), error); }
+            catch (System.Security.SecurityException error) { ShowTrayError(UiText.Get("Başlangıç ayarı değiştirilemedi"), error); }
             SyncDashboard();
         }
 

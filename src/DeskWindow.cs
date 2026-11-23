@@ -19,7 +19,7 @@ namespace SnowDesk
         private readonly Dictionary<DesktopTheme, Control> themeCards = new Dictionary<DesktopTheme, Control>();
         private readonly Label intro, status, themeDetail;
         private readonly Button pause;
-        private readonly Control screenCard;
+        private readonly Control screenCard, actionsCard;
         private Control generalCard;
         private readonly FlowLayoutPanel screenList;
         private string screenLayout;
@@ -66,7 +66,7 @@ namespace SnowDesk
             }, 0, 0);
             var brand = DeskStyle.Flow(1);
             brand.Controls.Add(DeskStyle.Title("Starlit Desk", 20));
-            brand.Controls.Add(DeskStyle.Copy("Windows masaüstü efektleri"));
+            brand.Controls.Add(DeskStyle.Copy(UiText.Get("Windows masaüstü efektleri")));
             header.Controls.Add(brand, 1, 0);
             body.Controls.Add(header);
 
@@ -83,7 +83,7 @@ namespace SnowDesk
             heroGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             hero.Controls.Add(heroGrid);
             var heroCopy = DeskStyle.Flow(1);
-            heroCopy.Controls.Add(DeskStyle.Copy("Seçili tema"));
+            heroCopy.Controls.Add(DeskStyle.Copy(UiText.Get("Seçili tema")));
             intro = DeskStyle.Title("", 24);
             heroCopy.Controls.Add(intro);
             heroCopy.Controls.Add(status = DeskStyle.Copy(""));
@@ -100,11 +100,11 @@ namespace SnowDesk
             settingsRow.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 58);
             body.Controls.Add(settingsRow);
 
-            var general = DeskStyle.Card("Tema ve performans", 291);
+            var general = DeskStyle.Card(UiText.Get("Tema ve performans"), 350);
             general.Margin = new Padding(0, 0, 12, 12);
             settingsRow.Controls.Add(general, 0, 0);
             var options = (TableLayoutPanel)general.Controls[0];
-            themes = AddSelect(options, "Masaüstü teması", false);
+            themes = AddSelect(options, UiText.Get("Masaüstü teması"), false);
             foreach (DesktopTheme theme in DesktopTheme.All) themes.Items.Add(theme);
             themes.SelectedIndexChanged += (sender, e) =>
             {
@@ -117,54 +117,61 @@ namespace SnowDesk
             themeDetail.AutoSize = false;
             options.Controls.Add(themeDetail);
 
-            rate = AddSelect(options, "Kare hızı", false,
-                "Ekonomik · 20 FPS", "Dengeli · 30 FPS", "Akıcı · 60 FPS");
+            rate = AddSelect(options, UiText.Get("Kare hızı"), false,
+                UiText.Get("Ekonomik · 20 FPS"), UiText.Get("Dengeli · 30 FPS"), UiText.Get("Akıcı · 60 FPS"));
             rate.SelectedIndexChanged += delegate
             {
                 if (syncing || rate.SelectedIndex < 0) return;
                 app.SetFrameRate(Rates[rate.SelectedIndex]);
                 app.SaveSettings();
             };
-            AddCheck(options, "Windows ile başlat", Program.HasStartup, value => app.ToggleStartup(), false);
+            // Same gap as between the other field groups, so the language caption does not hug the toggle.
+            AddCheck(options, UiText.Get("Windows ile başlat"), Program.HasStartup, value => app.ToggleStartup(), false)
+                .Margin = new Padding(0, 1, 0, 12);
+            AddLanguageChoice(options);
 
             // Each theme brings its own settings card into the same column; only the selected one is visible.
             var themeColumn = DeskStyle.Flow(1);
             settingsRow.Controls.Add(themeColumn, 1, 0);
-            var winter = DeskStyle.Card("Kar ve süslemeler", 291);
+            var winter = DeskStyle.Card(UiText.Get("Kar ve süslemeler"), 291);
             themeCards.Add(DesktopTheme.Winter, winter);
-            themeCards.Add(DesktopTheme.Spring, BuildThemeCard("Çiçekler ve bahar süsleri", "Çiçek yaprağı yoğunluğu",
-                new[] { "Seyrek", "Orta", "Bolca" }, "Pencerelerde yaprak", "İmleçle yaprakları savur", extras =>
+            themeCards.Add(DesktopTheme.Spring, BuildThemeCard(UiText.Get("Çiçekler ve bahar süsleri"), UiText.Get("Çiçek yaprağı yoğunluğu"),
+                new[] { UiText.Get("Seyrek"), UiText.Get("Orta"), UiText.Get("Bolca") },
+                UiText.Get("Pencerelerde yaprak"), UiText.Get("İmleçle yaprak savur"), extras =>
                 {
-                    AddSpring(extras, "Çiçek bahçesi", SpringEffect.Garden);
-                    AddSpring(extras, "Kelebekler", SpringEffect.Butterflies);
-                    AddSpring(extras, "Arılar", SpringEffect.Bees);
-                    AddSpring(extras, "Çiçek sulayan bahçıvan", SpringEffect.Gardener);
-                    AddSpring(extras, "Kırlangıçlar", SpringEffect.Birds);
-                    AddSpring(extras, "Sakura ağacı ve kovan", SpringEffect.Tree);
-                    AddSpring(extras, "Kovanı ezen araba", SpringEffect.Car);
-                    AddSpring(extras, "Arıcı", SpringEffect.Beekeeper);
+                    AddSpring(extras, UiText.Get("Çiçek bahçesi"), SpringEffect.Garden);
+                    AddSpring(extras, UiText.Get("Kelebekler"), SpringEffect.Butterflies);
+                    AddSpring(extras, UiText.Get("Arılar"), SpringEffect.Bees);
+                    AddSpring(extras, UiText.Get("Çiçek sulayan bahçıvan"), SpringEffect.Gardener);
+                    AddSpring(extras, UiText.Get("Kırlangıçlar"), SpringEffect.Birds);
+                    AddSpring(extras, UiText.Get("Sakura ağacı ve kovan"), SpringEffect.Tree);
+                    AddSpring(extras, UiText.Get("Kovanı ezen araba"), SpringEffect.Car);
+                    AddSpring(extras, UiText.Get("Arıcı"), SpringEffect.Beekeeper);
                 }));
-            themeCards.Add(DesktopTheme.Summer, BuildThemeCard("Yağmur ve yaz süsleri", "Yağmur yoğunluğu",
-                new[] { "Çisenti", "Sağanak", "Bardaktan boşanırcasına" }, "Pencerelerde su", "İmleçle suyu dağıt", extras =>
+            themeCards.Add(DesktopTheme.Summer, BuildThemeCard(UiText.Get("Yağmur ve yaz süsleri"), UiText.Get("Yağmur yoğunluğu"),
+                new[] { UiText.Get("Çisenti"), UiText.Get("Sağanak"), UiText.Get("Bardaktan boşanırcasına") },
+                UiText.Get("Pencerelerde su"), UiText.Get("İmleçle suyu dağıt"), extras =>
                 {
-                    AddSummer(extras, "Simitli güneşlenen kız", SummerEffect.Bather);
-                    AddSummer(extras, "Yağmurda koşan adam", SummerEffect.Runner);
-                    AddSummer(extras, "Su pompası", SummerEffect.Pump);
-                    AddSummer(extras, "Nilüfer ve kurbağa", SummerEffect.Pond);
-                    AddSummer(extras, "Lastik ördek", SummerEffect.Duck);
-                    AddSummer(extras, "Gökkuşağı ve güneş", SummerEffect.Rainbow);
+                    AddSummer(extras, UiText.Get("Simitli güneşlenen kız"), SummerEffect.Bather);
+                    AddSummer(extras, UiText.Get("Yağmurda koşan adam"), SummerEffect.Runner);
+                    AddSummer(extras, UiText.Get("Su pompası"), SummerEffect.Pump);
+                    AddSummer(extras, UiText.Get("Nilüfer ve kurbağa"), SummerEffect.Pond);
+                    AddSummer(extras, UiText.Get("Lastik ördek"), SummerEffect.Duck);
+                    AddSummer(extras, UiText.Get("Gökkuşağı ve güneş"), SummerEffect.Rainbow);
                 }));
-            themeCards.Add(DesktopTheme.Autumn, BuildThemeCard("Yapraklar ve sonbahar süsleri", "Yaprak yoğunluğu",
-                new[] { "Seyrek", "Orta", "Yoğun" }, "Pencerelerde yaprak", "İmleçle yaprakları savur", extras =>
+            themeCards.Add(DesktopTheme.Autumn, BuildThemeCard(UiText.Get("Yapraklar ve sonbahar süsleri"), UiText.Get("Yaprak yoğunluğu"),
+                new[] { UiText.Get("Seyrek"), UiText.Get("Orta"), UiText.Get("Yoğun") },
+                UiText.Get("Pencerelerde yaprak"), UiText.Get("İmleçle yaprak savur"), extras =>
                 {
-                    AddAutumn(extras, "Yaprak toplayan tırmıkçı", AutumnEffect.Raker);
-                    AddAutumn(extras, "Yığına atlayan çocuk", AutumnEffect.Kid);
-                    AddAutumn(extras, "Sonbahar ağacı", AutumnEffect.Tree);
-                    AddAutumn(extras, "Palamut kaçıran sincap", AutumnEffect.Squirrel);
-                    AddAutumn(extras, "Ara sıra fırtına", AutumnEffect.Gale);
-                    AddAutumn(extras, "Çöpçü", AutumnEffect.Sweeper);
+                    AddAutumn(extras, UiText.Get("Yaprak toplayan tırmıkçı"), AutumnEffect.Raker);
+                    AddAutumn(extras, UiText.Get("Yığına atlayan çocuk"), AutumnEffect.Kid);
+                    AddAutumn(extras, UiText.Get("Sonbahar ağacı"), AutumnEffect.Tree);
+                    AddAutumn(extras, UiText.Get("Palamut kaçıran sincap"), AutumnEffect.Squirrel);
+                    AddAutumn(extras, UiText.Get("Ara sıra fırtına"), AutumnEffect.Gale);
+                    AddAutumn(extras, UiText.Get("Çöpçü"), AutumnEffect.Sweeper);
                 }));
             themeCards.Add(DesktopTheme.Space, BuildSpaceCard());
+            themeCards.Add(DesktopTheme.Factory, BuildFactoryCard());
             // Cards grow with their list of pieces; the row keeps both columns the same height.
             foreach (Control card in themeCards.Values) themeColumn.Controls.Add(card);
             generalCard = general;
@@ -176,33 +183,33 @@ namespace SnowDesk
             var snow = DeskStyle.Flow(1);
             snow.Margin = new Padding(0, 0, 10, 0);
             winterGrid.Controls.Add(snow, 0, 0);
-            density = AddSelect(snow, "Kar yoğunluğu", true, "Hafif", "Orta", "Yoğun");
+            density = AddSelect(snow, UiText.Get("Kar yoğunluğu"), true, UiText.Get("Hafif"), UiText.Get("Orta"), UiText.Get("Yoğun"));
             density.SelectedIndexChanged += delegate
             {
                 if (syncing || density.SelectedIndex < 0) return;
                 settings.Density = density.SelectedIndex;
                 app.SaveSettings();
             };
-            AddCheck(snow, "Kenarlarda kar", () => settings.WindowLedges, app.SetWindowLedges, false);
-            AddCheck(snow, "İmleçle karı dağıt", () => settings.CursorSweep, value => settings.CursorSweep = value);
-            AddCheck(snow, "Rüzgâr", () => settings.Wind, value => settings.Wind = value);
-            snow.Controls.Add(DeskStyle.Copy("Yerdeki karı aynı noktaya süpürerek kardan adam yap."));
+            AddCheck(snow, UiText.Get("Kenarlarda kar"), () => settings.WindowLedges, app.SetWindowLedges, false);
+            AddCheck(snow, UiText.Get("İmleçle karı dağıt"), () => settings.CursorSweep, value => settings.CursorSweep = value);
+            AddCheck(snow, UiText.Get("Rüzgâr"), () => settings.Wind, value => settings.Wind = value);
+            snow.Controls.Add(DeskStyle.Copy(UiText.Get("Yerdeki karı aynı noktaya süpürerek kardan adam yap.")));
 
             var decorations = DeskStyle.Flow(1);
             winterGrid.Controls.Add(decorations, 1, 0);
-            decorations.Controls.Add(DeskStyle.Copy("Süslemeler"));
-            AddDecoration(decorations, "Yılbaşı ağaçları", Effect.Trees);
-            AddDecoration(decorations, "Noel Baba'nın kızağı", Effect.Sleigh);
-            AddDecoration(decorations, "Yürüyen Noel Baba", Effect.Santa);
-            AddDecoration(decorations, "Kar küreme aracı", Effect.Plow);
-            AddDecoration(decorations, "Teleferik", Effect.Gondola);
-            AddCheck(decorations, "Buz sarkıtları", () => settings.Icicles, value => settings.Icicles = value);
+            decorations.Controls.Add(DeskStyle.Copy(UiText.Get("Süslemeler")));
+            AddDecoration(decorations, UiText.Get("Yılbaşı ağaçları"), Effect.Trees);
+            AddDecoration(decorations, UiText.Get("Noel Baba'nın kızağı"), Effect.Sleigh);
+            AddDecoration(decorations, UiText.Get("Yürüyen Noel Baba"), Effect.Santa);
+            AddDecoration(decorations, UiText.Get("Kar küreme aracı"), Effect.Plow);
+            AddDecoration(decorations, UiText.Get("Teleferik"), Effect.Gondola);
+            AddCheck(decorations, UiText.Get("Buz sarkıtları"), () => settings.Icicles, value => settings.Icicles = value);
 
             body.Controls.Add(BuildAtmosphereCard());
-            screenCard = DeskStyle.Card("Ekran profilleri", 170);
+            screenCard = DeskStyle.Card(UiText.Get("Ekran profilleri"), 170);
             body.Controls.Add(screenCard);
             var screenBody = (TableLayoutPanel)screenCard.Controls[0];
-            screenBody.Controls.Add(DeskStyle.Copy("Her ekranın teması ve yağış yoğunluğu ayrı seçilebilir."));
+            screenBody.Controls.Add(DeskStyle.Copy(UiText.Get("Her ekranın teması ve yağış yoğunluğu ayrı seçilebilir.")));
             screenList = new FlowLayoutPanel
             {
                 AutoSize = true, Dock = DockStyle.Top, BackColor = DeskStyle.Surface, Margin = new Padding(0, 4, 0, 0),
@@ -210,17 +217,17 @@ namespace SnowDesk
             };
             screenBody.Controls.Add(screenList);
 
-            var actions = DeskStyle.Card("Efekt başlat", 108);
-            body.Controls.Add(actions);
-            var actionBody = (TableLayoutPanel)actions.Controls[0];
+            actionsCard = DeskStyle.Card(UiText.Get("Efekt başlat"), 108);
+            body.Controls.Add(actionsCard);
+            var actionBody = (TableLayoutPanel)actionsCard.Controls[0];
             var actionRow = DeskStyle.Flow(2);
             actionRow.ColumnStyles[0] = new ColumnStyle(SizeType.Percent, 100);
             actionRow.ColumnStyles[1] = new ColumnStyle(SizeType.AutoSize);
             actionBody.Controls.Add(actionRow);
-            effects = DeskStyle.Select("Başlatılacak efekt");
+            effects = DeskStyle.Select(UiText.Get("Başlatılacak efekt"));
             effects.Margin = new Padding(0, 1, 10, 0);
             actionRow.Controls.Add(effects, 0, 0);
-            var play = DeskStyle.Button("Uygula", false);
+            var play = DeskStyle.Button(UiText.Get("Uygula"), false);
             play.Click += (sender, e) =>
             {
                 if (effects.SelectedItem is SnowAction) app.RunSnowAction((SnowAction)effects.SelectedItem);
@@ -243,8 +250,10 @@ namespace SnowDesk
                 themes.SelectedItem = selected;
                 themeDetail.Text = selected.Description;
                 intro.Text = selected.Name;
-                status.Text = app.IsRunning ? (app.BatteryProfileActive ? "●  Pil tasarrufu" : "●  Efekt açık") : "○  Efekt duraklatıldı";
-                pause.Text = app.IsRunning ? "Duraklat" : "Devam et";
+                status.Text = UiText.Get(app.IsRunning
+                    ? (app.BatteryProfileActive ? "●  Pil tasarrufu" : "●  Efekt açık")
+                    : "○  Efekt duraklatıldı");
+                pause.Text = app.IsRunning ? UiText.Get("Duraklat") : UiText.Get("Devam et");
                 UpdatePreview();
                 density.SelectedIndex = settings.Density;
                 foreach (DeskSelect select in densitySelects) select.SelectedIndex = settings.Density;
@@ -254,9 +263,13 @@ namespace SnowDesk
                 Control shown;
                 if (themeCards.TryGetValue(selected, out shown))
                 {
-                    shown.Height = Math.Max(shown.Height, 291);
+                    // Both columns share one height, but never less than the general card's own fields need.
+                    Control fields = generalCard.Controls[0];
+                    int needed = fields.GetPreferredSize(new Size(fields.Width, 0)).Height + generalCard.Padding.Vertical;
+                    shown.Height = Math.Max(Math.Max(shown.Height, 291), needed);
                     generalCard.Height = shown.Height;
                 }
+                actionsCard.Visible = selected != DesktopTheme.Factory;
                 if (actionTheme != selected)
                 {
                     actionTheme = selected;
@@ -266,8 +279,8 @@ namespace SnowDesk
                     else if (selected == DesktopTheme.Autumn) effects.Items.AddRange(SeasonAction.Autumn);
                     else if (selected == DesktopTheme.Spring) effects.Items.AddRange(SeasonAction.Spring);
                     else if (selected == DesktopTheme.Space) effects.Items.AddRange(SpaceAction.All);
-                    else effects.Items.AddRange(SnowAction.All);
-                    effects.SelectedIndex = 0;
+                    else if (selected != DesktopTheme.Factory) effects.Items.AddRange(SnowAction.All);
+                    if (effects.Items.Count > 0) effects.SelectedIndex = 0;
                 }
                 foreach (Action update in updateChecks) update();
                 SyncScreens();
@@ -297,20 +310,21 @@ namespace SnowDesk
                     };
                     var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
                     check.AutoSize = false;
-                    check.Size = new Size(245, 32);
+                    // Wide enough for "Display 1 · 2560×1440 · main display" without wrapping.
+                    check.Size = new Size(300, 32);
                     row.Controls.Add(check);
-                    var scene = DeskStyle.Select("Ekranın teması");
+                    var scene = DeskStyle.Select(UiText.Get("Ekranın teması"));
                     scene.Width = 132;
                     scene.Margin = new Padding(0, 0, 8, 0);
-                    scene.Items.Add("Genel tema");
+                    scene.Items.Add(UiText.Get("Genel tema"));
                     foreach (DesktopTheme theme in DesktopTheme.All) scene.Items.Add(theme);
                     DesktopTheme storedTheme;
-                    scene.SelectedItem = settings.ScreenThemes.TryGetValue(device, out storedTheme) ? (object)storedTheme : "Genel tema";
+                    scene.SelectedItem = settings.ScreenThemes.TryGetValue(device, out storedTheme) ? (object)storedTheme : UiText.Get("Genel tema");
                     scene.SelectedIndexChanged += delegate { if (!syncing) app.SetScreenTheme(device, scene.SelectedItem as DesktopTheme); };
                     row.Controls.Add(scene);
-                    var amount = DeskStyle.Select("Ekranın yağış yoğunluğu");
+                    var amount = DeskStyle.Select(UiText.Get("Ekranın yağış yoğunluğu"));
                     amount.Width = 150;
-                    amount.Items.AddRange(new[] { "Genel yoğunluk", "Hafif", "Orta", "Yoğun" });
+                    amount.Items.AddRange(new[] { UiText.Get("Genel yoğunluk"), UiText.Get("Hafif"), UiText.Get("Orta"), UiText.Get("Yoğun") });
                     int overrideDensity;
                     amount.SelectedIndex = settings.ScreenDensities.TryGetValue(device, out overrideDensity) ? overrideDensity + 1 : 0;
                     amount.SelectedIndexChanged += delegate { if (!syncing) app.SetScreenDensity(device, amount.SelectedIndex - 1); };
@@ -327,7 +341,7 @@ namespace SnowDesk
 
         private Control BuildAtmosphereCard()
         {
-            var card = DeskStyle.Card("Atmosfer ve uygulama kuralları", 350);
+            var card = DeskStyle.Card(UiText.Get("Atmosfer ve uygulama kuralları"), 350);
             var grid = DeskStyle.Flow(2);
             ((TableLayoutPanel)card.Controls[0]).Controls.Add(grid);
             var weather = DeskStyle.Flow(1);
@@ -335,19 +349,19 @@ namespace SnowDesk
             var preferences = DeskStyle.Flow(1);
             grid.Controls.Add(weather, 0, 0);
             grid.Controls.Add(preferences, 1, 0);
-            AddPreference(weather, "Yüzeylerde birikim", () => settings.Accumulation, v => settings.Accumulation = v,
-                "Kapalı", "Hafif", "Dengeli", "Belirgin");
-            AddPreference(weather, "Erime ve kuruma", () => settings.Melt, v => settings.Melt = v,
-                "Yavaş", "Dengeli", "Hızlı");
-            AddPreference(weather, "Mevsim takvimi", () => settings.CalendarMode, v => settings.CalendarMode = v,
-                "Elle seç", "Otomatik · Kuzey", "Otomatik · Güney");
-            AddCheck(preferences, "Sakin sahne", () => settings.QuietScene, v => settings.QuietScene = v);
-            AddCheck(preferences, "Masaüstü simgelerinde birikim", () => settings.IconDust, v => settings.IconDust = v);
-            AddCheck(preferences, "Pilde tasarruf", () => settings.BatterySaver, v => settings.BatterySaver = v);
-            var pauseRule = RuleInput(preferences, "Efekti durduracak uygulamalar", settings.PausedApps);
-            var quietRule = RuleInput(preferences, "Efekti azaltacak uygulamalar", settings.QuietApps);
-            preferences.Controls.Add(DeskStyle.Copy(".exe adlarını noktalı virgülle ayır."));
-            var apply = DeskStyle.Button("Kuralları kaydet", false);
+            AddPreference(weather, UiText.Get("Yüzeylerde birikim"), () => settings.Accumulation, v => settings.Accumulation = v,
+                UiText.Get("Kapalı"), UiText.Get("Hafif"), UiText.Get("Dengeli"), UiText.Get("Belirgin"));
+            AddPreference(weather, UiText.Get("Erime ve kuruma"), () => settings.Melt, v => settings.Melt = v,
+                UiText.Get("Yavaş"), UiText.Get("Dengeli"), UiText.Get("Hızlı"));
+            AddPreference(weather, UiText.Get("Mevsim takvimi"), () => settings.CalendarMode, v => settings.CalendarMode = v,
+                UiText.Get("Elle seç"), UiText.Get("Otomatik · Kuzey"), UiText.Get("Otomatik · Güney"));
+            AddCheck(preferences, UiText.Get("Sakin sahne"), () => settings.QuietScene, v => settings.QuietScene = v);
+            AddCheck(preferences, UiText.Get("Masaüstü simgelerinde birikim"), () => settings.IconDust, v => settings.IconDust = v);
+            AddCheck(preferences, UiText.Get("Pilde tasarruf"), () => settings.BatterySaver, v => settings.BatterySaver = v);
+            var pauseRule = RuleInput(preferences, UiText.Get("Efekti durduracak uygulamalar"), settings.PausedApps);
+            var quietRule = RuleInput(preferences, UiText.Get("Efekti azaltacak uygulamalar"), settings.QuietApps);
+            preferences.Controls.Add(DeskStyle.Copy(UiText.Get(".exe adlarını noktalı virgülle ayır.")));
+            var apply = DeskStyle.Button(UiText.Get("Kuralları kaydet"), false);
             apply.Margin = new Padding(0, 4, 0, 0);
             apply.Click += delegate
             {
@@ -454,7 +468,28 @@ namespace SnowDesk
             return select;
         }
 
-        private void AddCheck(TableLayoutPanel panel, string title, Func<bool> read, Action<bool> change, bool save = true)
+        private void AddLanguageChoice(TableLayoutPanel panel)
+        {
+            string caption = UiText.Get("Dil / Language");
+            var language = AddSelect(panel, caption, true, "Türkçe", "English");
+            language.SelectedIndex = settings.EnglishUi ? 1 : 0;
+            language.SelectedIndexChanged += delegate
+            {
+                if (language.SelectedIndex < 0) return;
+                bool english = language.SelectedIndex == 1;
+                if (english == settings.EnglishUi) return;
+                settings.EnglishUi = english;
+                if (!app.SaveSettings())
+                {
+                    settings.EnglishUi = !english;
+                    language.SelectedIndex = settings.EnglishUi ? 1 : 0;
+                    return;
+                }
+                MessageBox.Show(this, UiText.Get("Dil bir sonraki açılışta değişecek."), caption);
+            };
+        }
+
+        private CheckBox AddCheck(TableLayoutPanel panel, string title, Func<bool> read, Action<bool> change, bool save = true)
         {
             CheckBox check = DeskStyle.Toggle(title);
             check.CheckedChanged += delegate
@@ -465,6 +500,7 @@ namespace SnowDesk
             };
             updateChecks.Add(() => check.Checked = read());
             panel.Controls.Add(check);
+            return check;
         }
 
         /// <summary>
@@ -492,11 +528,11 @@ namespace SnowDesk
             densitySelects.Add(select);
             AddCheck(weather, ledgeTitle, () => settings.WindowLedges, app.SetWindowLedges, false);
             if (sweepTitle != null) AddCheck(weather, sweepTitle, () => settings.CursorSweep, value => settings.CursorSweep = value);
-            AddCheck(weather, "Rüzgâr", () => settings.Wind, value => settings.Wind = value);
+            AddCheck(weather, UiText.Get("Rüzgâr"), () => settings.Wind, value => settings.Wind = value);
 
             var pieces = DeskStyle.Flow(1);
             grid.Controls.Add(pieces, 1, 0);
-            pieces.Controls.Add(DeskStyle.Copy("Süslemeler"));
+            pieces.Controls.Add(DeskStyle.Copy(UiText.Get("Süslemeler")));
             extras(pieces);
             card.Height = Math.Max(card.Height, 112 + 32 * (pieces.Controls.Count - 1));
             return card;
@@ -504,7 +540,7 @@ namespace SnowDesk
 
         private Control BuildSpaceCard()
         {
-            var card = DeskStyle.Card("Uzay görünümü", 291);
+            var card = DeskStyle.Card(UiText.Get("Uzay görünümü"), 291);
             var grid = DeskStyle.Flow(2);
             ((TableLayoutPanel)card.Controls[0]).Controls.Add(grid);
             var sky = DeskStyle.Flow(1);
@@ -512,28 +548,51 @@ namespace SnowDesk
             var details = DeskStyle.Flow(1);
             grid.Controls.Add(sky, 0, 0);
             grid.Controls.Add(details, 1, 0);
-            AddPreference(sky, "Gökyüzü", () => settings.SpaceLook, v => settings.SpaceLook = v, "Yörünge", "Derin Uzay");
-            AddPreference(sky, "Yıldız yoğunluğu", () => settings.Density, v => settings.Density = v, "Seyrek", "Orta", "Yoğun");
+            AddPreference(sky, UiText.Get("Gökyüzü"), () => settings.SpaceLook, v => settings.SpaceLook = v, UiText.Get("Yörünge"), UiText.Get("Derin Uzay"));
+            AddPreference(sky, UiText.Get("Yıldız yoğunluğu"), () => settings.Density, v => settings.Density = v,
+                UiText.Get("Seyrek"), UiText.Get("Orta"), UiText.Get("Yoğun"));
             // The window mask is rebuilt on the next geometry read, so ask for one right away.
-            AddCheck(sky, "Pencerelerin arkasında", () => settings.SpaceOcclusion, v =>
+            AddCheck(sky, UiText.Get("Pencerelerin arkasında"), () => settings.SpaceOcclusion, v =>
             {
                 settings.SpaceOcclusion = v;
                 app.DashboardChanged();
             });
-            details.Controls.Add(DeskStyle.Copy("Süslemeler"));
-            AddCheck(sky, "Kozmik tozu imleçle savur", () => settings.CursorSweep, v => settings.CursorSweep = v);
-            AddSpace(details, "Hilalli gezegen", SpaceEffect.Planet);
-            AddSpace(details, "Uydu geçişi", SpaceEffect.Satellite);
-            AddSpace(details, "Seyrek meteorlar", SpaceEffect.Meteors);
-            AddSpace(details, "Gezegen aurorası", SpaceEffect.Aurora);
-            AddSpace(details, "Kozmik toz", SpaceEffect.Dust);
-            AddSpace(details, "Samanyolu yıldız tozu", SpaceEffect.MilkyWay);
-            AddSpace(details, "Süpernova", SpaceEffect.Supernova);
-            AddSpace(details, "Halkalı gezegen geçişi", SpaceEffect.Giant);
-            AddSpace(details, "Asteroit çarpışması", SpaceEffect.Collision);
-            AddSpace(details, "Kuyruklu yıldız", SpaceEffect.Comet);
-            AddSpace(details, "Astronot", SpaceEffect.Astronaut);
+            details.Controls.Add(DeskStyle.Copy(UiText.Get("Süslemeler")));
+            AddCheck(sky, UiText.Get("Kozmik tozu imleçle savur"), () => settings.CursorSweep, v => settings.CursorSweep = v);
+            AddSpace(details, UiText.Get("Hilalli gezegen"), SpaceEffect.Planet);
+            AddSpace(details, UiText.Get("Uydu geçişi"), SpaceEffect.Satellite);
+            AddSpace(details, UiText.Get("Seyrek meteorlar"), SpaceEffect.Meteors);
+            AddSpace(details, UiText.Get("Gezegen aurorası"), SpaceEffect.Aurora);
+            AddSpace(details, UiText.Get("Kozmik toz"), SpaceEffect.Dust);
+            AddSpace(details, UiText.Get("Samanyolu yıldız tozu"), SpaceEffect.MilkyWay);
+            AddSpace(details, UiText.Get("Süpernova"), SpaceEffect.Supernova);
+            AddSpace(details, UiText.Get("Halkalı gezegen geçişi"), SpaceEffect.Giant);
+            AddSpace(details, UiText.Get("Asteroit çarpışması"), SpaceEffect.Collision);
+            AddSpace(details, UiText.Get("Kuyruklu yıldız"), SpaceEffect.Comet);
+            AddSpace(details, UiText.Get("Astronot"), SpaceEffect.Astronaut);
             card.Height = Math.Max(card.Height, 112 + 32 * (details.Controls.Count - 1));
+            return card;
+        }
+
+        private static Control BuildFactoryCard()
+        {
+            var card = DeskStyle.Card(UiText.Get("Fabrikadaki makineler"), 291);
+            var body = (TableLayoutPanel)card.Controls[0];
+            var items = new[]
+            {
+                UiText.Get("CPU yükü arttıkça türbinler hızlanır."),
+                UiText.Get("Disk okuma ve yazması bandı hareket ettirir."),
+                UiText.Get("Ağdan veri geçerken kargo vagonları çalışır."),
+                UiText.Get("Masaüstünde bir makineye tıklayarak anlık değeri gör."),
+                UiText.Get("Ekran boşta kaldığında fabrika yavaşlar."),
+                UiText.Get("Panel önizlemesi örnek yükle çalışır.")
+            };
+            foreach (string item in items)
+            {
+                Label line = DeskStyle.Copy(item);
+                line.Margin = new Padding(0, 4, 0, 4);
+                body.Controls.Add(line);
+            }
             return card;
         }
 
@@ -600,7 +659,7 @@ namespace SnowDesk
             if (DeskStyle.SetFrameAttribute(Handle, ImmersiveDarkMode, 1) != 0)
                 DeskStyle.SetFrameAttribute(Handle, 19, 1);
             SetCaptionColor(BorderColor, DeskStyle.Border);
-            SetCaptionColor(CaptionColor, DeskStyle.Caption);
+            SetCaptionColor(CaptionColor, BackColor);
             SetCaptionColor(TextColor, DeskStyle.Text);
         }
 

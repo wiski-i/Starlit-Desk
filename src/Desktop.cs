@@ -9,6 +9,10 @@ namespace SnowDesk
 {
     internal static class Desktop
     {
+        private const int ToolWindow = 0x80, Transparent = 0x20, Layered = 0x80000;
+        private const int AppWindow = 0x40000, NoActivate = 0x08000000, Caption = 0x00C00000;
+        private const int Popup = unchecked((int)0x80000000);
+
         internal delegate void EventHandler(IntPtr hook, uint type, IntPtr hwnd, int obj, int child, uint thread, uint time);
         private delegate bool EnumCallback(IntPtr hwnd, IntPtr data);
 
@@ -70,6 +74,8 @@ namespace SnowDesk
         internal static extern bool GetCursorPos(out Point point);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
         internal static extern int GetWindowLong(IntPtr hwnd, int index);
+        [DllImport("user32.dll")]
+        private static extern bool GetLayeredWindowAttributes(IntPtr hwnd, IntPtr colorKey, out byte alpha, out uint flags);
         [DllImport("user32.dll")]
         internal static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, EventHandler handler,
             uint process, uint thread, uint flags);
@@ -150,15 +156,13 @@ namespace SnowDesk
                 bool start = !taskbar && !overflow && ShellSurfaces.IsStart(hwnd, name, hwnd == foreground);
                 bool nativeMenu = name == "#32768" || name == "ComboLBox";
                 bool flyout = ShellSurfaces.IsFlyout(hwnd, name);
-                bool toolPopup = flyout, wpfLayered = false, glassOverlay = false;
-                const int ToolWindow = 0x80, Transparent = 0x20, Layered = 0x80000, Caption = 0x00C00000, NoActivate = 0x08000000;
-                const int Popup = unchecked((int)0x80000000);
+                bool toolPopup = flyout, wpfLayered = false;
+                int extended = GetWindowLong(hwnd, -20);
+                int style = GetWindowLong(hwnd, -16);
                 if (!taskbar && !overflow && !start && !nativeMenu && !flyout)
                 {
-                    int extended = GetWindowLong(hwnd, -20);
                     wpfLayered = (extended & (Layered | Transparent)) == Layered &&
-                        name.StartsWith("HwndWrapper[", StringComparison.Ordinal) && (GetWindowLong(hwnd, -16) & Caption) == 0;
-                    int style = GetWindowLong(hwnd, -16);
+                        name.StartsWith("HwndWrapper[", StringComparison.Ordinal) && (style & Caption) == 0;
                     bool captionlessPopup = (style & (Popup | Caption)) == Popup;
                     bool layeredPopup = (extended & (Layered | Transparent)) == Layered && captionlessPopup;
                     bool ownedPopup = captionlessPopup && GetWindow(hwnd, 4) != IntPtr.Zero;
@@ -169,12 +173,13 @@ namespace SnowDesk
                         toolPopup = (wpfLayered || (style & (Popup | Caption)) == Popup) && (extended & Transparent) == 0 &&
                             ownerProcess != ownProcess && name != "tooltips_class32" && name != "SysShadow";
                         if (!toolPopup) return false;
-                        glassOverlay = (extended & (ToolWindow | Layered | NoActivate)) == (ToolWindow | Layered | NoActivate);
                     }
                 }
                 if (result.Exists(item => item.Handle == hwnd)) return false;
 
                 Rect rect = Bounds(hwnd);
+                if (rect.IsEmpty || (!taskbar && !overflow && !start && !nativeMenu && !flyout &&
+                    IsDecorativeLayer(hwnd, style, extended, rect))) return false;
                 Rect frame = rect;
                 Rect region = taskbar ? Rect.Empty : DrawingRegion(hwnd, rect);
                 if (start)
@@ -189,9 +194,6 @@ namespace SnowDesk
                 else if (toolPopup) rect = PopupSurfaces.Resolve(hwnd, rect, WindowScale(hwnd), wpfLayered, shellChanged);
                 bool popup = start || overflow || nativeMenu || toolPopup;
                 if (rect.IsEmpty || rect.Width < (popup ? 32 : 70) || rect.Height < (popup || taskbar ? 18 : 35)) return false;
-                // A layered, non-activating tool window spanning a whole monitor is an invisible overlay
-                // (NVIDIA, capture and FPS counters), not a surface: it must not hide or catch the effects.
-                if (glassOverlay && CoversMonitor(rect)) return false;
                 double radius = taskbar ? 0 : EstimateCornerRadius(hwnd);
                 if (wpfLayered && rect != frame) radius = Math.Max(radius, 5 * WindowScale(hwnd));
                 var window = new WindowBounds
@@ -235,11 +237,25 @@ namespace SnowDesk
             return result;
         }
 
-        private static bool CoversMonitor(Rect rect)
+        private static bool IsDecorativeLayer(IntPtr hwnd, int style, int extended, Rect rect)
         {
+            if ((extended & Layered) == 0) return false;
+            if ((extended & Transparent) != 0) return true;
+            byte alpha;
+            uint flags;
+            const uint LayeredAlpha = 2;
+            if (GetLayeredWindowAttributes(hwnd, IntPtr.Zero, out alpha, out flags) &&
+                (flags & LayeredAlpha) != 0 && alpha == 0) return true;
+            if ((style & Caption) != 0 || (extended & (NoActivate | AppWindow)) != NoActivate) return false;
+
+            // Per-pixel overlays may have no global alpha. Full-monitor, non-activating
+            // layers without a taskbar presence are treated as desktop effects.
             var monitor = Forms.Screen.FromRectangle(new System.Drawing.Rectangle((int)rect.X, (int)rect.Y,
                 (int)Math.Max(1, rect.Width), (int)Math.Max(1, rect.Height))).Bounds;
-            return rect.Width >= monitor.Width * 0.95 && rect.Height >= monitor.Height * 0.9;
+            if ((extended & ToolWindow) != 0 && rect.Width >= monitor.Width * 0.95 && rect.Height >= monitor.Height * 0.9)
+                return true;
+            return rect.Left <= monitor.Left + 2 && rect.Top <= monitor.Top + 2 &&
+                rect.Right >= monitor.Right - 2 && rect.Bottom >= monitor.Bottom - 2;
         }
 
         internal static bool DesktopHasFocus(IntPtr foreground)
@@ -255,13 +271,12 @@ namespace SnowDesk
         private static double EstimateCornerRadius(IntPtr hwnd)
         {
             if (!HasNativeRounding || IsZoomed(hwnd)) return 0;
-            const int Layered = 0x80000;
             if ((GetWindowLong(hwnd, -20) & Layered) != 0) return 0;
             const int CornerPreference = 33, Square = 1, Small = 3;
             int preference;
             if (DwmFlags(hwnd, CornerPreference, out preference, 4) != 0) preference = 0;
             if (preference == Square) return 0;
-            const int Caption = 0x00C00000, ThickFrame = 0x00040000;
+            const int ThickFrame = 0x00040000;
             if (preference == 0 && (GetWindowLong(hwnd, -16) & (Caption | ThickFrame)) == 0) return 0;
 
             uint dpi = GetDpiForWindow(hwnd);
@@ -272,11 +287,12 @@ namespace SnowDesk
         {
             if (hwnd == IntPtr.Zero || IsIconic(hwnd) || DesktopHasFocus(hwnd)) return false;
             int style = GetWindowLong(hwnd, -16);
-            if ((style & 0x00C00000) != 0) return false;
-            if (IsZoomed(hwnd) && (style & unchecked((int)0x80000000)) == 0) return false;
+            if ((style & Caption) != 0) return false;
+            if (IsZoomed(hwnd) && (style & Popup) == 0) return false;
             Rect bounds = Bounds(hwnd);
             if (bounds.IsEmpty || bounds.Left > screen.Left + 2 || bounds.Top > screen.Top + 2 ||
                 bounds.Right < screen.Right - 2 || bounds.Bottom < screen.Bottom - 2) return false;
+            if (IsDecorativeLayer(hwnd, style, GetWindowLong(hwnd, -20), bounds)) return false;
             string name = ClassName(hwnd, new StringBuilder(260));
             return !ShellSurfaces.IsTaskbar(name) && !ShellSurfaces.IsOverflow(name) &&
                 !ShellSurfaces.IsFlyout(hwnd, name) && !ShellSurfaces.IsStart(hwnd, name, true);

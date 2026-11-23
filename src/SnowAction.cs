@@ -16,12 +16,13 @@ namespace SnowDesk
             new SpaceAction("Astronot gönder", scene => scene.Trigger(SpaceEvents.Astronaut))
         };
 
-        internal readonly string Name;
+        private readonly string name;
+        internal string Name { get { return UiText.Get(name); } }
         internal readonly Action<SpaceScene> Apply;
 
         private SpaceAction(string name, Action<SpaceScene> apply)
         {
-            Name = name;
+            this.name = name;
             Apply = apply;
         }
 
@@ -42,12 +43,13 @@ namespace SnowDesk
             ClearTrees
         };
 
-        internal readonly string Name;
+        private readonly string name;
+        internal string Name { get { return UiText.Get(name); } }
         internal readonly Action<SnowField> Apply;
 
         private SnowAction(string name, Action<SnowField> apply)
         {
-            Name = name;
+            this.name = name;
             Apply = apply;
         }
 
@@ -79,12 +81,13 @@ namespace SnowDesk
             new SeasonAction("Rüzgâr estir", scene => scene.Gust())
         };
 
-        internal readonly string Name;
+        private readonly string name;
+        internal string Name { get { return UiText.Get(name); } }
         internal readonly Action<SeasonScene> Apply;
 
         private SeasonAction(string name, Action<SeasonScene> apply)
         {
-            Name = name;
+            this.name = name;
             Apply = apply;
         }
 
@@ -104,12 +107,13 @@ namespace SnowDesk
             new SummerAction("Rüzgâr estir", scene => scene.Gust())
         };
 
-        internal readonly string Name;
+        private readonly string name;
+        internal string Name { get { return UiText.Get(name); } }
         internal readonly Action<SummerScene> Apply;
 
         private SummerAction(string name, Action<SummerScene> apply)
         {
-            Name = name;
+            this.name = name;
             Apply = apply;
         }
 

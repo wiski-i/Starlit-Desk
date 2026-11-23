@@ -28,11 +28,17 @@ namespace SnowDesk
             "space", "Uzay", "Hilalli gezegen, kayan yıldızlar ve uydular.",
             display => new SpaceScene(display), () => new ScenePreview(viewport => new SpaceScene(viewport, true), true));
 
-        internal static readonly IReadOnlyList<DesktopTheme> All = Array.AsReadOnly(new[] { Winter, Spring, Summer, Autumn, Space });
+        internal static readonly DesktopTheme Factory = new DesktopTheme(
+            "factory", "Fabrika", "İşlemci, disk ve ağ trafiğine tepki veren küçük bir fabrika.",
+            display => new FactoryScene(display), () => new ScenePreview(viewport => new FactoryScene(viewport, true), false, false));
+
+        internal static readonly IReadOnlyList<DesktopTheme> All = Array.AsReadOnly(new[] { Winter, Spring, Summer, Autumn, Space, Factory });
 
         internal readonly string Id;
-        internal readonly string Name;
-        internal readonly string Description;
+        private readonly string name;
+        private readonly string description;
+        internal string Name { get { return UiText.Get(name); } }
+        internal string Description { get { return UiText.Get(description); } }
         internal readonly Func<ThemePreview> CreatePreview;
         internal readonly Func<Forms.Screen, DesktopScene> CreateScene;
 
@@ -40,8 +46,8 @@ namespace SnowDesk
             Func<Forms.Screen, DesktopScene> createScene, Func<ThemePreview> createPreview = null)
         {
             Id = id;
-            Name = name;
-            Description = description;
+            this.name = name;
+            this.description = description;
             CreateScene = createScene;
             CreatePreview = createPreview;
         }

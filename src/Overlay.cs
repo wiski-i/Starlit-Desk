@@ -15,6 +15,7 @@ namespace SnowDesk
         private IntPtr raisedPopup;
         private bool wasOnDesktop;
         private TreeTarget treeTarget;
+        private FactoryInput factoryInput;
         private DesktopTheme nextTheme;
         private double transition;
         internal DesktopTheme Theme { get; private set; }
@@ -25,9 +26,12 @@ namespace SnowDesk
 
         internal DesktopScene Scene { get; private set; }
         internal SnowField Snow { get { return Scene as SnowField; } }
+        internal FactoryScene Factory { get { return Scene as FactoryScene; } }
         internal string DisplayName { get { return screen.DeviceName; } }
         internal bool IsVisible { get; private set; }
         internal Rectangle Bounds { get { return screen.Bounds; } }
+        internal Rectangle RenderBounds { get { return Factory == null ? Bounds : Factory.Extent; } }
+        internal bool SupportsIconDust { get { return Theme != DesktopTheme.Space && Factory == null; } }
 
         internal Overlay(Forms.Screen display, DesktopTheme theme)
         {
@@ -53,6 +57,7 @@ namespace SnowDesk
             var spring = incoming as SeasonScene;
             if (winter != null && spring != null && nextTheme == DesktopTheme.Spring) spring.BeginThaw(winter.ThawPatches());
             if (treeTarget != null) { treeTarget.Dispose(); treeTarget = null; }
+            if (factoryInput != null) { factoryInput.Dispose(); factoryInput = null; }
             Scene.Dispose();
             Scene = incoming;
             Theme = nextTheme;
@@ -77,7 +82,7 @@ namespace SnowDesk
 
         private void Open(FrameSurface frame, Region dashboard)
         {
-            Rectangle bounds = screen.Bounds;
+            Rectangle bounds = RenderBounds;
             try
             {
                 const uint Popup = 0x80000000;
@@ -111,6 +116,7 @@ namespace SnowDesk
                 treeTarget.Dispose();
                 treeTarget = null;
             }
+            if (factoryInput != null) { factoryInput.Dispose(); factoryInput = null; }
             DestroyWindow(window);
             window = IntPtr.Zero;
             raisedPopup = IntPtr.Zero;
@@ -127,7 +133,19 @@ namespace SnowDesk
             wasOnDesktop = onDesktop;
         }
 
-        internal void UpdateTreeTarget(Rectangle dashboard)
+        internal void UpdateInputTargets(Rectangle dashboard)
+        {
+            var factory = Factory;
+            if (factory != null)
+            {
+                if (factoryInput == null) factoryInput = new FactoryInput(window, factory);
+                factoryInput.Place(dashboard, transition < 0.50);
+                return;
+            }
+            UpdateTreeTarget(dashboard);
+        }
+
+        private void UpdateTreeTarget(Rectangle dashboard)
         {
             System.Windows.Rect grip;
             double visibleBottom;
@@ -151,11 +169,11 @@ namespace SnowDesk
         /// <summary>Draws the scene, leaving out the visible part of the control panel (<paramref name="dashboard"/>, screen coordinates, may be null).</summary>
         internal void RenderFrame(FrameSurface frame, Region dashboard)
         {
-            Rectangle bounds = screen.Bounds;
+            Rectangle bounds = RenderBounds;
             frame.Canvas.BeginFrame(bounds.Width, bounds.Height);
             if (dashboard != null) frame.Canvas.Exclude(dashboard, -bounds.X, -bounds.Y);
             Scene.Draw(frame.Canvas);
-            if (Options != null && Theme != DesktopTheme.Space && Options.IconDust && Options.Accumulation != 0)
+            if (Options != null && SupportsIconDust && Options.IconDust && Options.Accumulation != 0)
                 Dust.Draw(frame.Canvas, bounds, Theme);
             frame.Canvas.Flush();
             var destination = new Desktop.Point { X = bounds.X, Y = bounds.Y };

@@ -43,10 +43,10 @@ namespace SnowDesk
         private readonly Canvas canvas;
         private bool ledgesEnabled;
 
-        internal ScenePreview(Func<Rectangle, DesktopScene> createScene, bool space = false)
+        internal ScenePreview(Func<Rectangle, DesktopScene> createScene, bool space = false, bool showWindows = true)
         {
             snow = createScene(Viewport);
-            backdrop = CreateBackdrop(space);
+            backdrop = CreateBackdrop(space, showWindows);
             canvas = new Canvas(frame);
             canvas.BeginFrame(Viewport.Width, Viewport.Height);
             canvas.DrawSnowLayer(backdrop, 0, 0);
@@ -80,7 +80,7 @@ namespace SnowDesk
             };
         }
 
-        private static Bitmap CreateBackdrop(bool space)
+        private static Bitmap CreateBackdrop(bool space, bool showWindows)
         {
             var bitmap = new Bitmap(Viewport.Width, Viewport.Height, PixelFormat.Format32bppPArgb);
             using (Graphics graphics = Graphics.FromImage(bitmap))
@@ -92,6 +92,7 @@ namespace SnowDesk
             {
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 graphics.FillRectangle(gradient, Viewport);
+                if (!showWindows) return bitmap;
                 if (!space)
                 {
                     graphics.DrawEllipse(orbit, 156, 27, 464, 174);

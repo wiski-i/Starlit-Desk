@@ -30,13 +30,14 @@ namespace SnowDesk
         private readonly ArtCache astronautCache = new ArtCache(48);
         private readonly List<Debris> debris = new List<Debris>();
         private readonly List<Debris> puffs = new List<Debris>();
-        private volatile bool ready;
+        private readonly object resources = new object();
+        private volatile bool ready, disposed;
         private List<SpaceSprites.Tile> milkyWay, deepMilkyWay;
         private Bitmap glow, remnant, giant, cometRight, cometLeft;
         private Bitmap[] rockA, rockB;
         private Point cometHeadRight, cometHeadLeft;
         private double clock, nextBig, nextAstronaut;
-        private int active;
+        private int active, pending;
         private double age, duration;
         private float startX, startY, endX, endY, meetX, meetY;
         private bool impacted, leftward;
@@ -61,6 +62,7 @@ namespace SnowDesk
         private void Build(object state)
         {
             int seed = (int)state;
+            bool completed = false;
             try
             {
                 glow = SpaceSprites.Glow(256, Color.FromArgb(150, 200, 255));
@@ -77,18 +79,30 @@ namespace SnowDesk
                 int tail = (int)(250 * scale);
                 cometRight = SpaceSprites.Comet(tail, Math.PI * 0.82, seed + 5, out cometHeadRight);
                 cometLeft = SpaceSprites.Comet(tail, Math.PI * 0.18, seed + 6, out cometHeadLeft);
+                if (disposed) return;
                 milkyWay = SpaceSprites.MilkyWay(width, height, false, seed + 9);
+                if (disposed) return;
                 deepMilkyWay = SpaceSprites.MilkyWay(width, height, true, seed + 10);
-                ready = true;
+                completed = true;
             }
             catch (OutOfMemoryException) { }
             catch (ArgumentException) { }
+            finally
+            {
+                lock (resources)
+                {
+                    if (completed && !disposed) ready = true;
+                    else ReleaseSprites();
+                }
+            }
         }
 
-        /// <summary>Starts a set piece by hand; ignored while its sprites are still being built.</summary>
+        /// <summary>Starts a set piece once its sprites are available.</summary>
         internal void Trigger(int which)
         {
+            pending = which;
             if (!ready) return;
+            pending = 0;
             if (which == Astronaut) StartAstronaut();
             else StartBig(which);
         }
@@ -96,7 +110,9 @@ namespace SnowDesk
         internal void Advance(double seconds, SpaceEffect effects, bool motion)
         {
             clock += seconds;
-            if (!ready || !motion) return;
+            if (!ready) return;
+            if (pending != 0) Trigger(pending);
+            if (!motion) return;
             if (active == 0 && clock >= nextBig)
             {
                 var choices = new List<int>();
@@ -424,8 +440,39 @@ namespace SnowDesk
             }
         }
 
+        private void ReleaseSprites()
+        {
+            if (glow != null) glow.Dispose();
+            if (remnant != null) remnant.Dispose();
+            if (giant != null) giant.Dispose();
+            if (cometRight != null) cometRight.Dispose();
+            if (cometLeft != null) cometLeft.Dispose();
+            if (rockA != null)
+                foreach (Bitmap rock in rockA) if (rock != null) rock.Dispose();
+            if (rockB != null)
+                foreach (Bitmap rock in rockB) if (rock != null) rock.Dispose();
+            if (milkyWay != null)
+                foreach (SpaceSprites.Tile tile in milkyWay) tile.Image.Dispose();
+            if (deepMilkyWay != null)
+                foreach (SpaceSprites.Tile tile in deepMilkyWay) tile.Image.Dispose();
+        }
+
         public void Dispose()
         {
+            lock (resources)
+            {
+                disposed = true;
+                if (ready)
+                {
+                    ready = false;
+                    ReleaseSprites();
+                }
+            }
+            if (shellImage != null)
+            {
+                shellImage.Dispose();
+                shellImage = null;
+            }
             astronautCache.Dispose();
         }
     }

@@ -17,7 +17,6 @@ namespace SnowDesk
         internal static readonly Color Text = Color.FromArgb(252, 238, 244);
         internal static readonly Color Muted = Color.FromArgb(221, 188, 204);
         internal static readonly Color Accent = Color.FromArgb(244, 181, 204);
-        internal static readonly Color Caption = Color.FromArgb(43, 24, 38);
         internal static readonly Color Hover = Color.FromArgb(78, 48, 67);
         internal static readonly Bitmap Chevron = CreateChevron();
         internal static readonly Bitmap MenuTick = CreateMenuTick();
@@ -507,6 +506,7 @@ namespace SnowDesk
                 previewClock.Stop();
                 if (preview != null) preview.Dispose();
                 preview = theme.CreatePreview == null ? null : theme.CreatePreview();
+                if (preview != null && theme == DesktopTheme.Factory) preview.Advance(1.0 / 60, settings);
                 previewTheme = theme;
                 Invalidate();
             }

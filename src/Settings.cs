@@ -93,6 +93,7 @@ namespace SnowDesk
         internal bool IconDust;
         internal bool QuietScene;
         internal bool BatterySaver = true;
+        internal bool EnglishUi;
         internal string PausedApps = "", QuietApps = "";
         internal readonly Dictionary<string, DesktopTheme> ScreenThemes = new Dictionary<string, DesktopTheme>(StringComparer.OrdinalIgnoreCase);
         internal readonly Dictionary<string, int> ScreenDensities = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -206,6 +207,7 @@ namespace SnowDesk
                     if (key == "icondust") settings.IconDust = value != 0;
                     if (key == "quietscene") settings.QuietScene = value != 0;
                     if (key == "batterysaver") settings.BatterySaver = value != 0;
+                    if (key == "englishui") settings.EnglishUi = value == 1;
                     if (key == "density" && value >= 0 && value <= 2) settings.Density = value;
                     if (key == "fps" && (value == 20 || value == 30 || value == 60)) settings.Rate = value;
                     if (key == "wind") settings.Wind = value != 0;
@@ -242,6 +244,7 @@ namespace SnowDesk
                 writer.WriteLine("icondust=" + (IconDust ? 1 : 0));
                 writer.WriteLine("quietscene=" + (QuietScene ? 1 : 0));
                 writer.WriteLine("batterysaver=" + (BatterySaver ? 1 : 0));
+                writer.WriteLine("englishui=" + (EnglishUi ? 1 : 0));
                 writer.WriteLine("pauseapps=" + PausedApps);
                 writer.WriteLine("quietapps=" + QuietApps);
                 writer.WriteLine("space2=" + (int)Space);
