@@ -63,20 +63,25 @@ namespace SnowDesk
         /// A faint galactic band across the screen with clumpy star clouds, dark dust lanes and fine star dust.
         /// Built at half resolution, scaled up once and split into tiles; empty tiles are dropped.
         /// </summary>
-        internal static List<Tile> MilkyWay(int width, int height, bool deep, int seed)
+        internal static List<Tile> MilkyWay(int width, int height, bool deep, int seed, Func<bool> cancelled)
         {
             int w = Math.Max(2, width / 2), h = Math.Max(2, height / 2);
+            if (cancelled()) return null;
             var pixels = new int[w * h];
             double x0 = -0.08, y0 = deep ? 0.18 : 0.9, x1 = 1.08, y1 = deep ? 0.86 : 0.06;
             double dx = x1 - x0, dy = (y1 - y0) * height / width, length = Math.Sqrt(dx * dx + dy * dy);
             double nx = -dy / length, ny = dx / length;
             var random = new Random(seed);
             for (int row = 0; row < h; row++)
+            {
+                if (cancelled()) return null;
                 for (int col = 0; col < w; col++)
                 {
                     double u = (double)col / w, v = (double)row / w;
                     double along = ((u - x0) * dx + (v - y0 * height / width) * dy) / length;
                     double across = (u - x0) * nx + (v - y0 * height / width) * ny;
+                    // Even at maximum width and brightness, alpha is below 4 outside this band.
+                    if (Math.Abs(across) > 0.17) continue;
                     double clumps = Fbm(along * 7, across * 22, seed, 5);
                     double width0 = 0.07 + 0.03 * Fbm(along * 3, 1.7, seed + 5, 3);
                     double band = Math.Exp(-across * across / (width0 * width0)) * (0.35 + 0.95 * clumps * clumps);
@@ -89,9 +94,10 @@ namespace SnowDesk
                     if (alpha < 4) continue;
                     pixels[row * w + col] = Pixel(alpha, 196 + 44 * warm, 204 + 22 * warm, 238 - 36 * warm);
                 }
+            }
             using (Bitmap half = FromPixels(w, h, pixels))
+            using (var full = new Bitmap(width, height, PixelFormat.Format32bppPArgb))
             {
-                var full = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
                 using (Graphics g = Graphics.FromImage(full))
                 {
                     g.InterpolationMode = InterpolationMode.HighQualityBilinear;
@@ -136,7 +142,6 @@ namespace SnowDesk
                     var area = Rectangle.Intersect(new Rectangle(tx * size, ty * size, size, size), new Rectangle(Point.Empty, full.Size));
                     tiles.Add(new Tile { Image = full.Clone(area, PixelFormat.Format32bppPArgb), X = area.X, Y = area.Y });
                 }
-            full.Dispose();
             return tiles;
         }
 

@@ -15,7 +15,7 @@ namespace SnowDesk
         private readonly Thread worker;
         private volatile bool running, disposed;
         private volatile int rate;
-        private int pending;
+        private readonly AutoResetEvent completed = new AutoResetEvent(false);
 
         internal FrameClock(Action<Action> post, Action render, int rate)
         {
@@ -29,14 +29,14 @@ namespace SnowDesk
 
         internal bool Running { get { return running; } }
 
-        internal void Start() { running = true; changed.Set(); }
-        internal void Stop() { running = false; changed.Set(); }
+        internal void Start() { if (!running) { running = true; changed.Set(); } }
+        internal void Stop() { if (running) { running = false; changed.Set(); } }
         internal void SetRate(int framesPerSecond) { rate = framesPerSecond; changed.Set(); }
 
         private void Dispatch()
         {
             try { if (running && !disposed) render(); }
-            finally { Interlocked.Exchange(ref pending, 0); }
+            finally { if (!disposed) completed.Set(); }
         }
 
         private void Tick()
@@ -69,14 +69,16 @@ namespace SnowDesk
                             SetWaitableTimer(timer.SafeWaitHandle, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)
                             ? WaitHandle.WaitAny(signals) == 0
                             : changed.WaitOne((int)Math.Ceiling(remaining * 1000 / Stopwatch.Frequency));
-                        if (signal) next = Stopwatch.GetTimestamp();
+                        if (signal) next = Stopwatch.GetTimestamp() + (double)Stopwatch.Frequency / rate;
                         continue;
                     }
 
-                    if (Interlocked.CompareExchange(ref pending, 1, 0) == 0) post(dispatch);
-                    double now = Stopwatch.GetTimestamp();
+                    // Keep at most one UI callback in flight. If it misses the next deadline
+                    // by a few milliseconds, resume immediately without queuing catch-up frames.
                     next += interval;
-                    if (next <= now) next = now + interval;
+                    post(dispatch);
+                    completed.WaitOne();
+                    next = Math.Max(next, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 1000.0);
                 }
             }
         }
@@ -86,7 +88,9 @@ namespace SnowDesk
             disposed = true;
             running = false;
             changed.Set();
+            completed.Set();
             worker.Join();
+            completed.Dispose();
             changed.Dispose();
         }
 

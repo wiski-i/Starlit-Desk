@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
@@ -64,6 +65,8 @@ namespace SnowDesk
             int angleStep = (((int)Math.Round(angle / (360f / AngleSteps))) % AngleSteps + AngleSteps) % AngleSteps;
             float width = Math.Max(0.3f, Math.Abs(flip));
             int flipStep = Math.Min(FlipSteps - 1, (int)Math.Round((width - 0.3f) / 0.7f * (FlipSteps - 1)));
+            // Distant pieces use a single flat brush on both faces.
+            if (far) { tint = 0; flip = Math.Abs(flip); }
             long key = ((((((long)sizeStep * AngleSteps + angleStep) * FlipSteps + flipStep) * 8 + kind % 8) * 8 + tint % 8) << 5) |
                 ((season == Season.Autumn ? 1L : 0) << 4) | ((flip < 0 ? 1L : 0) << 3) | ((resting ? 1L : 0) << 2) |
                 ((wet ? 1L : 0) << 1) | (far ? 1L : 0);
@@ -72,13 +75,15 @@ namespace SnowDesk
             {
                 if (Sprites.Count >= MaxSprites)
                 {
-                    foreach (Bitmap old in Sprites.Values) old.Dispose();
-                    Sprites.Clear();
+                    long oldest = SpriteOrder.Dequeue();
+                    Sprites[oldest].Dispose();
+                    Sprites.Remove(oldest);
                 }
                 float quantized = (float)Math.Exp(sizeStep * SizeRatio);
                 float face = (0.3f + flipStep * 0.7f / (FlipSteps - 1)) * (flip < 0 ? -1 : 1);
                 sprite = RenderPiece(season, kind, tint, quantized, angleStep * 360f / AngleSteps, face, resting, wet, far);
                 Sprites.Add(key, sprite);
+                SpriteOrder.Enqueue(key);
             }
             // A half-pixel offset or filtering would resample every copy; a plain blit is what makes this cheap.
             PixelOffsetMode offset = g.PixelOffsetMode;
@@ -92,8 +97,20 @@ namespace SnowDesk
 
         private const int AngleSteps = 36, FlipSteps = 4, MaxSprites = 6000;
         private static readonly double SizeRatio = Math.Log(1.1);
-        private static readonly System.Collections.Generic.Dictionary<long, Bitmap> Sprites =
-            new System.Collections.Generic.Dictionary<long, Bitmap>();
+        private static readonly Dictionary<long, Bitmap> Sprites = new Dictionary<long, Bitmap>();
+        private static readonly Queue<long> SpriteOrder = new Queue<long>();
+        private static int users;
+
+        // Desktop scenes and their previews share sprites on the UI thread.
+        internal static void RetainSprites() { users++; }
+
+        internal static void ReleaseSprites()
+        {
+            if (--users != 0) return;
+            foreach (Bitmap sprite in Sprites.Values) sprite.Dispose();
+            Sprites.Clear();
+            SpriteOrder.Clear();
+        }
 
         private static Bitmap RenderPiece(Season season, byte kind, byte tint, float size, float angle, float flip,
             bool resting, bool wet, bool far)

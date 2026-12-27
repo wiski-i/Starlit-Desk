@@ -1,6 +1,7 @@
 param(
     [ValidatePattern('^[A-Za-z0-9_.-]+\.exe$')]
-    [string]$OutputName = 'StarlitDesk.exe'
+    [string]$OutputName = 'StarlitDesk.exe',
+    [switch]$Check
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,3 +36,12 @@ $arguments += Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Filter
     ForEach-Object FullName
 & $compiler @arguments
 if ($LASTEXITCODE -ne 0) { throw "Build failed (compiler exit code $LASTEXITCODE)." }
+
+if ($Check) {
+    $testExe = Join-Path $output ('Checks-' + $OutputName)
+    $testArgs = $arguments | Where-Object { $_ -notlike '/target:*' -and $_ -notlike '/out:*' }
+    & $compiler /target:exe /main:SnowDesk.RenderChecks "/out:$testExe" @testArgs "$PSScriptRoot\tests\RenderChecks.cs"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not compile render checks.' }
+    & $testExe
+    if ($LASTEXITCODE -ne 0) { throw 'Render checks failed.' }
+}

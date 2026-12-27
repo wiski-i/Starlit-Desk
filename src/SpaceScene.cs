@@ -26,6 +26,7 @@ namespace SnowDesk
         private readonly Region masking = new Region(Rectangle.Empty);
         private readonly Action<Graphics> painter;
         private bool hasOccluders, hasPointer;
+        internal bool Covered { get; private set; }
         private Desktop.Point lastPointer;
         private double clock, elapsed, nextSatellite, nextMeteor, nextAurora;
         private double satelliteAge, satelliteDuration, meteorAge, auroraAge;
@@ -94,6 +95,7 @@ namespace SnowDesk
 
         public void UpdateLedges(List<Desktop.WindowBounds> windows)
         {
+            events.InvalidateVisibility();
             masking.MakeEmpty();
             hasOccluders = false;
             var viewport = new Rect(screen.X, screen.Y, screen.Width, screen.Height);
@@ -111,11 +113,13 @@ namespace SnowDesk
                 hasOccluders = true;
             }
             if (hasOccluders) masking.Intersect(new Rectangle(0, 0, screen.Width, screen.Height));
+            Covered = hasOccluders && Canvas.CoversViewport(masking, screen.Size);
         }
 
         public void ResetPointer()
         {
             hasPointer = false;
+            events.SelectBand(-1);
             ReleaseSky();
         }
 
@@ -159,6 +163,7 @@ namespace SnowDesk
             }
             lastPointer = pointer;
             hasPointer = true;
+            events.SelectBand((effects & SpaceEffect.MilkyWay) != 0 ? look : -1);
             events.Advance(step, effects, motion);
             if (satelliteAge > 0) satelliteAge = Math.Max(0, satelliteAge - seconds);
             if (meteorAge > 0) meteorAge = Math.Max(0, meteorAge - seconds);
@@ -253,7 +258,7 @@ namespace SnowDesk
             bool hasPlanet = (effects & SpaceEffect.Planet) != 0 && lookFade > 0.015;
             PrepareSky(deep, hasPlanet, x, y, radius);
             if (deep && lookFade > 0.015) cloudSprite.Draw(g, (float)lookFade);
-            events.DrawBackground(g, effects, deep);
+            events.DrawBackground(g);
             DrawStars(g, width, height, x + drift, y, hasPlanet ? radius : 0);
             if (hasPlanet)
             {
@@ -288,6 +293,7 @@ namespace SnowDesk
             }
             var viewport = new Rectangle(0, 0, screen.Width, screen.Height);
             if (deep && cloudSprite == null) cloudSprite = SpaceArt.PrepareCloud(viewport);
+            if (!showPlanet && planetSprite != null) { planetSprite.Dispose(); planetSprite = null; }
             if (showPlanet && planetSprite == null)
                 planetSprite = SpaceArt.PreparePlanet(x, y, radius, deep, viewport, (int)Math.Ceiling(screen.Width * 0.003));
         }

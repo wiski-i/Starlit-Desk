@@ -240,7 +240,6 @@ namespace SnowDesk
         {
             if (shown) settings.HiddenScreens.Remove(device);
             else settings.HiddenScreens.Add(device);
-            RefreshDesktop(null, EventArgs.Empty);
             SaveSettings();
         }
 
@@ -254,11 +253,27 @@ namespace SnowDesk
             bool onDesktop = active && Desktop.DesktopHasFocus(foreground);
             ApplyForegroundRules(foreground);
             ApplyProfiles();
+            foreach (Overlay overlay in overlays)
+                overlay.Active = active && overlay.DisplayName != fullscreen && overlay.DisplayName != pausedScreen &&
+                    settings.ShowsOn(overlay.DisplayName);
+
+            Drawing.Rectangle dashboardBounds = DashboardBounds();
+            bool needsGeometry = overlays.Exists(item => item.Active && item.Scene.UsesWindowGeometry(item.Options));
+            bool needsIcons = settings.IconDust && settings.Accumulation != 0 &&
+                overlays.Exists(item => item.Active && item.SupportsIconDust);
+            if (needsIcons) desktopIcons.Refresh(onDesktop, ShellChanged);
+            bool shield = !dashboardBounds.IsEmpty && overlays.Exists(item => item.Active);
+            sceneGeometry = needsGeometry || needsIcons || shield ? Desktop.ReadWindows(ShellChanged, shellFocus) : NoGeometry;
+            UpdateShield(sceneGeometry, shield ? dashboardBounds : Drawing.Rectangle.Empty);
+
             var size = new Drawing.Size();
             foreach (Overlay overlay in overlays)
             {
-                overlay.Active = active && overlay.DisplayName != fullscreen && overlay.DisplayName != pausedScreen &&
-                    settings.ShowsOn(overlay.DisplayName);
+                if (overlay.Active)
+                {
+                    UpdateSceneGeometry(overlay);
+                    if (overlay.Covered) overlay.Active = false;
+                }
                 if (!overlay.Active)
                 {
                     if (overlay.IsVisible) overlay.Scene.ResetPointer();
@@ -272,6 +287,7 @@ namespace SnowDesk
 
             if (size.IsEmpty)
             {
+                if (frameClock.Running && dashboard != null && dashboard.Visible) dashboard.UpdateRateLabel();
                 frameClock.Stop();
                 animation.Stop();
                 ReleaseFrameSurface();
@@ -284,19 +300,11 @@ namespace SnowDesk
                 frameSurface = new FrameSurface(size);
             }
 
-            Drawing.Rectangle dashboardBounds = DashboardBounds();
-            bool needsGeometry = overlays.Exists(item => item.Active && item.Scene.UsesWindowGeometry(item.Options));
-            bool needsIcons = settings.IconDust && overlays.Exists(item => item.Active && item.SupportsIconDust);
-            if (needsIcons) desktopIcons.Refresh(onDesktop, ShellChanged);
-            var windows = needsGeometry || needsIcons || !dashboardBounds.IsEmpty ?
-                Desktop.ReadWindows(ShellChanged, shellFocus) : new List<Desktop.WindowBounds>();
-            sceneGeometry = windows;
-            UpdateShield(windows, dashboardBounds);
+            var windows = sceneGeometry;
             foreach (Overlay overlay in overlays)
             {
                 if (!overlay.Active) continue;
                 AttachTravel(overlay);
-                UpdateSceneGeometry(overlay);
                 if (needsIcons && overlay.SupportsIconDust)
                     overlay.Dust.Update(desktopIcons.Bounds, windows, overlay.Bounds, onDesktop);
                 overlay.Reveal(frameSurface, dashboardShield);
@@ -334,22 +342,21 @@ namespace SnowDesk
             lastFrame = now;
             Desktop.GetCursorPos(out cursor);
             Drawing.Rectangle dashboardBounds = DashboardBounds();
-            bool extentChanged = false, needsIcons = false;
+            bool themeChanged = false, needsIcons = false;
             foreach (Overlay overlay in overlays)
             {
                 if (!overlay.IsVisible) continue;
-                bool wasFactory = overlay.Factory != null;
                 if (overlay.AdvanceTransition(elapsed))
                 {
                     AttachTravel(overlay);
                     UpdateSceneGeometry(overlay);
-                    extentChanged |= wasFactory != (overlay.Factory != null);
+                    themeChanged = true;
                 }
                 SnowField snow = overlay.Snow;
                 if (snow != null && snow.IsHoldingTree)
                     snow.DragTree(cursor, elapsed, Desktop.PrimaryButtonDown());
                 overlay.Scene.Advance(elapsed, overlay.Options, cursor);
-                if (settings.IconDust && overlay.SupportsIconDust)
+                if (settings.IconDust && settings.Accumulation != 0 && overlay.SupportsIconDust)
                 {
                     overlay.Dust.Advance(elapsed);
                     needsIcons = true;
@@ -357,7 +364,7 @@ namespace SnowDesk
             }
             foreach (ScreenTransfer transfer in transfers) transfer.Target.Receive(transfer.Particle);
             transfers.Clear();
-            if (extentChanged) RefreshDesktop(null, EventArgs.Empty);
+            if (themeChanged) RefreshDesktop(null, EventArgs.Empty);
             if (needsIcons && Desktop.PrimaryButtonDown() && Desktop.DesktopHasFocus(Desktop.GetForegroundWindow()))
                 desktopIcons.Refresh(true, ShellChanged);
             foreach (Overlay overlay in overlays)
@@ -366,6 +373,8 @@ namespace SnowDesk
                 overlay.RenderFrame(frameSurface, dashboardShield);
                 overlay.UpdateInputTargets(dashboardBounds);
             }
+            if (dashboard != null && dashboard.Visible && frameClock.Running)
+                dashboard.FramePresented(animation.Elapsed.TotalSeconds);
         }
 
         private void AttachTravel(Overlay overlay)
@@ -704,14 +713,12 @@ namespace SnowDesk
         internal void SetWindowLedges(bool enabled)
         {
             settings.WindowLedges = enabled;
-            RefreshDesktop(null, EventArgs.Empty);
             SaveSettings();
         }
 
         internal void SetFrameRate(int value)
         {
             settings.Rate = value;
-            ApplyProfiles();
         }
 
         private void AddOption(Forms.ToolStripMenuItem group, string title, int value,

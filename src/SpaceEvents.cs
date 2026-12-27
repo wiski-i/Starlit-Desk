@@ -9,8 +9,8 @@ namespace SnowDesk
     /// <summary>
     /// The space theme's set pieces: the Milky Way band, a supernova that flares and leaves a growing remnant,
     /// a ringed gas giant drifting across, two asteroids that collide into a cooling debris cloud, a comet with
-    /// dust and ion tails and an astronaut on a spacewalk. Heavy imagery is built on a background thread at
-    /// start-up; an event waits until its sprites are ready. Big events take turns; the astronaut comes and
+    /// dust and ion tails and an astronaut on a spacewalk. Heavy imagery is built on a background thread on
+    /// demand; an event waits until its sprites are ready. Big events take turns; the astronaut comes and
     /// goes on its own.
     /// </summary>
     internal sealed class SpaceEvents : IDisposable
@@ -32,7 +32,12 @@ namespace SnowDesk
         private readonly List<Debris> puffs = new List<Debris>();
         private readonly object resources = new object();
         private volatile bool ready, disposed;
-        private List<SpaceSprites.Tile> milkyWay, deepMilkyWay;
+        private readonly int seed;
+        private bool started;
+        private volatile int wantedBand = -1;
+        private volatile List<SpaceSprites.Tile> milkyWay;
+        private bool visibilityDirty;
+        private readonly List<SpaceSprites.Tile> visibleTiles = new List<SpaceSprites.Tile>();
         private Bitmap glow, remnant, giant, cometRight, cometLeft;
         private Bitmap[] rockA, rockB;
         private Point cometHeadRight, cometHeadLeft;
@@ -52,16 +57,14 @@ namespace SnowDesk
             this.height = height;
             this.scale = scale;
             this.preview = preview;
+            this.seed = seed;
             random = new Random(seed);
             nextBig = preview ? 2 : 22 + random.NextDouble() * 12;
             nextAstronaut = preview ? 6 : 10 + random.NextDouble() * 8;
-            var builder = new Thread(Build) { IsBackground = true, Name = "Space sprites", Priority = ThreadPriority.BelowNormal };
-            builder.Start(seed);
         }
 
-        private void Build(object state)
+        private void Build()
         {
-            int seed = (int)state;
             bool completed = false;
             try
             {
@@ -73,16 +76,13 @@ namespace SnowDesk
                 rockB = new Bitmap[16];
                 for (int i = 0; i < 16; i++)
                 {
+                    if (disposed) return;
                     rockA[i] = SpaceSprites.Asteroid(rock, seed + 21, i * Math.PI / 8);
                     rockB[i] = SpaceSprites.Asteroid((int)(rock * 0.78), seed + 37, -i * Math.PI / 8);
                 }
                 int tail = (int)(250 * scale);
                 cometRight = SpaceSprites.Comet(tail, Math.PI * 0.82, seed + 5, out cometHeadRight);
                 cometLeft = SpaceSprites.Comet(tail, Math.PI * 0.18, seed + 6, out cometHeadLeft);
-                if (disposed) return;
-                milkyWay = SpaceSprites.MilkyWay(width, height, false, seed + 9);
-                if (disposed) return;
-                deepMilkyWay = SpaceSprites.MilkyWay(width, height, true, seed + 10);
                 completed = true;
             }
             catch (OutOfMemoryException) { }
@@ -110,6 +110,13 @@ namespace SnowDesk
         internal void Advance(double seconds, SpaceEffect effects, bool motion)
         {
             clock += seconds;
+            const SpaceEffect scenes = SpaceEffect.Supernova | SpaceEffect.Giant | SpaceEffect.Collision |
+                SpaceEffect.Comet | SpaceEffect.Astronaut;
+            if (!started && (pending != 0 || (motion && (effects & scenes) != 0)))
+            {
+                started = true;
+                new Thread(Build) { IsBackground = true, Name = "Space sprites", Priority = ThreadPriority.BelowNormal }.Start();
+            }
             if (!ready) return;
             if (pending != 0) Trigger(pending);
             if (!motion) return;
@@ -265,11 +272,67 @@ namespace SnowDesk
             }
         }
 
-        /// <summary>The galactic band, drawn under the stars.</summary>
-        internal void DrawBackground(Graphics g, SpaceEffect effects, bool deep)
+        // Keep only the chosen band. The UI owns published tiles and discards
+        // them on a palette change. Obsolete jobs stop between rows.
+        internal void SelectBand(int band)
         {
-            if (!ready || (effects & SpaceEffect.MilkyWay) == 0) return;
-            foreach (SpaceSprites.Tile tile in deep ? deepMilkyWay : milkyWay) Blit(g, tile.Image, tile.X, tile.Y);
+            if (wantedBand == band) return;
+            lock (resources)
+            {
+                wantedBand = band;
+                visibleTiles.Clear();
+                visibilityDirty = true;
+                ReleaseBand(milkyWay);
+                milkyWay = null;
+            }
+            if (band < 0) return;
+            var builder = new Thread(BuildBand) { IsBackground = true, Name = "Milky Way", Priority = ThreadPriority.BelowNormal };
+            builder.Start(band);
+        }
+
+        private void BuildBand(object state)
+        {
+            int band = (int)state;
+            List<SpaceSprites.Tile> tiles;
+            try
+            {
+                tiles = SpaceSprites.MilkyWay(width, height, band == 1, seed + 9 + band,
+                    () => disposed || wantedBand != band);
+            }
+            catch (OutOfMemoryException) { return; }
+            catch (ArgumentException) { return; }
+            lock (resources)
+            {
+                if (disposed || wantedBand != band || milkyWay != null) ReleaseBand(tiles);
+                else milkyWay = tiles;
+            }
+        }
+
+        private static void ReleaseBand(List<SpaceSprites.Tile> tiles)
+        {
+            if (tiles != null) foreach (SpaceSprites.Tile tile in tiles) tile.Image.Dispose();
+        }
+
+        internal void InvalidateVisibility() { visibilityDirty = true; }
+
+        internal void DrawBackground(Graphics g)
+        {
+            var tiles = milkyWay;
+            if (tiles == null) return;
+            if (visibilityDirty)
+            {
+                visibleTiles.Clear();
+                foreach (SpaceSprites.Tile tile in tiles)
+                    if (g.IsVisible(tile.X, tile.Y, tile.Image.Width, tile.Image.Height)) visibleTiles.Add(tile);
+                visibilityDirty = false;
+            }
+
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.None;
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            foreach (SpaceSprites.Tile tile in visibleTiles)
+                g.DrawImage(tile.Image, tile.X, tile.Y, tile.Image.Width, tile.Image.Height);
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
         }
 
         internal void Draw(Graphics g)
@@ -417,12 +480,7 @@ namespace SnowDesk
 
         private static void Blit(Graphics g, Bitmap image, float x, float y)
         {
-            // Unscaled copies skip filtering; the frame's half-pixel offset would otherwise resample them.
-            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.None;
-            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
-            g.DrawImage(image, (int)Math.Round(x), (int)Math.Round(y), image.Width, image.Height);
-            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
-            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear;
+            Canvas.Blit(g, image, (int)Math.Round(x), (int)Math.Round(y));
         }
 
         private static void Fade(Graphics g, Bitmap image, RectangleF target, float alpha)
@@ -451,10 +509,6 @@ namespace SnowDesk
                 foreach (Bitmap rock in rockA) if (rock != null) rock.Dispose();
             if (rockB != null)
                 foreach (Bitmap rock in rockB) if (rock != null) rock.Dispose();
-            if (milkyWay != null)
-                foreach (SpaceSprites.Tile tile in milkyWay) tile.Image.Dispose();
-            if (deepMilkyWay != null)
-                foreach (SpaceSprites.Tile tile in deepMilkyWay) tile.Image.Dispose();
         }
 
         public void Dispose()
@@ -462,6 +516,10 @@ namespace SnowDesk
             lock (resources)
             {
                 disposed = true;
+                visibleTiles.Clear();
+                visibilityDirty = true;
+                ReleaseBand(milkyWay);
+                milkyWay = null;
                 if (ready)
                 {
                     ready = false;
