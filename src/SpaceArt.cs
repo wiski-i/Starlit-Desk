@@ -68,7 +68,7 @@ namespace SnowDesk
                 if (image == null) return;
                 if (alpha >= 0.999f)
                 {
-                    g.DrawImageUnscaled(image, position.X + lateralShift, position.Y);
+                    Canvas.Blit(g, image, position.X + lateralShift, position.Y);
                     return;
                 }
                 using (var fade = new ImageAttributes())

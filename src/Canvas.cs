@@ -40,9 +40,22 @@ namespace SnowDesk
                 graphics.CompositingMode = CompositingMode.SourceOver;
             }
         }
+        // Called only when window geometry changes. Multiple windows can cover a
+        // monitor together, including the taskbar and a maximized application.
+        internal static bool CoversViewport(Region mask, Size size)
+        {
+            using (var visible = new Region(new Rectangle(System.Drawing.Point.Empty, size)))
+            using (var identity = new Matrix())
+            {
+                visible.Exclude(mask);
+                return visible.GetRegionScans(identity).Length == 0;
+            }
+        }
+
         /// <summary>Removes a screen-space region from this frame's clip after shifting it by (dx, dy).</summary>
         internal void Exclude(Region area, int dx, int dy)
         {
+            if (dx == 0 && dy == 0) { graphics.ExcludeClip(area); return; }
             using (Region local = area.Clone())
             {
                 local.Translate(dx, dy);
@@ -53,9 +66,14 @@ namespace SnowDesk
         /// <summary>Copies a prepared bitmap with its top-left at the nearest pixel to (x, y), without resampling.</summary>
         internal void Blit(Bitmap image, double x, double y)
         {
+            Blit(graphics, image, (int)Math.Round(x), (int)Math.Round(y));
+        }
+
+        internal static void Blit(Graphics graphics, Bitmap image, int x, int y)
+        {
             graphics.PixelOffsetMode = PixelOffsetMode.None;
             graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
-            graphics.DrawImage(image, (int)Math.Round(x), (int)Math.Round(y), image.Width, image.Height);
+            graphics.DrawImage(image, x, y, image.Width, image.Height);
             graphics.PixelOffsetMode = PixelOffsetMode.Half;
             graphics.InterpolationMode = InterpolationMode.Bilinear;
         }
@@ -90,7 +108,7 @@ namespace SnowDesk
 
         internal void DrawSnowLayer(Bitmap layer, int x, int y)
         {
-            graphics.DrawImageUnscaled(layer, x, y);
+            Blit(graphics, layer, x, y);
         }
 
         private static GraphicsPath CreateSnowHeap()

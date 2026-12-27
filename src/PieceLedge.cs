@@ -209,7 +209,7 @@ namespace SnowDesk
                     }
                     g.IntersectClip(shown);
                 }
-                g.DrawImageUnscaled(cache, (int)Math.Round(X) - Pad, (int)Math.Round(Y - maxHeight) - Pad);
+                Canvas.Blit(g, cache, (int)Math.Round(X) - Pad, (int)Math.Round(Y - maxHeight) - Pad);
             }
             finally { g.Restore(state); }
         }

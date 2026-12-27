@@ -29,6 +29,15 @@ namespace SnowDesk
         internal FactoryScene Factory { get { return Scene as FactoryScene; } }
         internal string DisplayName { get { return screen.DeviceName; } }
         internal bool IsVisible { get; private set; }
+        internal bool Covered
+        {
+            get
+            {
+                if (nextTheme != null) return false;
+                var sky = Scene as SpaceScene;
+                return sky != null ? sky.Covered : Factory != null && Factory.Covered;
+            }
+        }
         internal Rectangle Bounds { get { return screen.Bounds; } }
         internal Rectangle RenderBounds { get { return Factory == null ? Bounds : Factory.Extent; } }
         internal bool SupportsIconDust { get { return Theme != DesktopTheme.Space && Factory == null; } }
@@ -171,7 +180,7 @@ namespace SnowDesk
         {
             Rectangle bounds = RenderBounds;
             frame.Canvas.BeginFrame(bounds.Width, bounds.Height);
-            if (dashboard != null) frame.Canvas.Exclude(dashboard, -bounds.X, -bounds.Y);
+            if (dashboard != null && dashboard.IsVisible(bounds)) frame.Canvas.Exclude(dashboard, -bounds.X, -bounds.Y);
             Scene.Draw(frame.Canvas);
             if (Options != null && SupportsIconDust && Options.IconDust && Options.Accumulation != 0)
                 Dust.Draw(frame.Canvas, bounds, Theme);

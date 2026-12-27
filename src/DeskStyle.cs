@@ -31,6 +31,8 @@ namespace SnowDesk
                 ColumnCount = columns, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Dock = DockStyle.Top, Margin = Padding.Empty
             };
+            // DeskWindow completes the nested layout once all fields have their initial values.
+            layout.SuspendLayout();
             for (int index = 0; index < columns; index++)
                 layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
             return layout;
@@ -56,6 +58,28 @@ namespace SnowDesk
 
         internal static DeskSelect Select(string label) { return new DeskSelect(label); }
 
+        internal static RadioButton Tab(string title)
+        {
+            var tab = new RadioButton
+            {
+                Text = title, Font = ActionFont, AutoSize = true, Appearance = Appearance.Button,
+                FlatStyle = FlatStyle.Flat, BackColor = Background, ForeColor = Muted,
+                Padding = new Padding(12, 7, 12, 7), Margin = Padding.Empty,
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            tab.FlatAppearance.BorderSize = 0;
+            tab.FlatAppearance.CheckedBackColor = Background;
+            tab.FlatAppearance.MouseOverBackColor = Surface;
+            tab.FlatAppearance.MouseDownBackColor = Input;
+            tab.CheckedChanged += (sender, e) => tab.ForeColor = tab.Checked ? Accent : Muted;
+            tab.Paint += (sender, e) =>
+            {
+                using (var line = new Pen(tab.Checked ? Accent : Border, tab.Checked ? 2 : 1))
+                    e.Graphics.DrawLine(line, 0, tab.Height - 2, tab.Width, tab.Height - 2);
+            };
+            return tab;
+        }
+
         internal static Button Button(string text, bool primary)
         {
             var button = new Button { Text = text, Width = 122, Height = 36, Font = ActionFont };
@@ -79,14 +103,14 @@ namespace SnowDesk
 
         internal static CheckBox Toggle(string title)
         {
-            var check = new CheckBox
+            var check = new DeskToggle
             {
                 Text = title, Appearance = Appearance.Button, AccessibleRole = AccessibleRole.CheckButton,
-                AutoSize = true, MinimumSize = new Size(0, 25), ForeColor = Text, BackColor = Surface,
+                AutoSize = true, MinimumSize = new Size(0, 28), ForeColor = Text, BackColor = Surface,
                 FlatStyle = FlatStyle.Flat, UseCompatibleTextRendering = true, UseVisualStyleBackColor = false,
                 Image = SwitchOff, ImageAlign = ContentAlignment.MiddleLeft,
                 TextAlign = ContentAlignment.MiddleLeft, TextImageRelation = TextImageRelation.ImageBeforeText,
-                Anchor = AnchorStyles.Left, Margin = new Padding(0, 1, 0, 1)
+                Dock = DockStyle.Top, Margin = new Padding(0, 1, 0, 1)
             };
             check.FlatAppearance.BorderSize = 0;
             check.FlatAppearance.CheckedBackColor = Surface;
@@ -190,16 +214,42 @@ namespace SnowDesk
             return path;
         }
 
-        internal static DeskCard Card(string title, int height)
+        internal static DeskCard Card(string title)
         {
-            var card = new DeskCard(false) { Height = height, Dock = DockStyle.Top };
+            var card = new DeskCard(false) { AutoSize = true, Dock = DockStyle.Top, AutoSizeMode = AutoSizeMode.GrowAndShrink };
             var content = Flow(1);
             content.BackColor = Surface;
+            content.Dock = DockStyle.Fill;
             Label heading = Title(title, 13);
             heading.Margin = new Padding(0, 0, 0, 10);
             content.Controls.Add(heading);
             card.Controls.Add(content);
             return card;
+        }
+    }
+
+    // Use the same available width to measure and paint a wrapped toggle label.
+    internal sealed class DeskToggle : CheckBox
+    {
+        private const TextFormatFlags Format = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak |
+            TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter;
+        private int Gutter { get { return 36 * DeviceDpi / 96; } }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            int width = proposedSize.Width > Gutter ? proposedSize.Width - Gutter : int.MaxValue;
+            Size text = TextRenderer.MeasureText(Text, Font, new Size(width, int.MaxValue), Format);
+            return new Size(text.Width + Gutter, Math.Max(MinimumSize.Height, text.Height + 6));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var label = new Rectangle(Gutter, 0, Math.Max(1, Width - Gutter), Height);
+            int height = 16 * DeviceDpi / 96;
+            if (Image != null) e.Graphics.DrawImage(Image, 2, (Height - height) / 2, 33 * DeviceDpi / 96, height);
+            TextRenderer.DrawText(e.Graphics, Text, Font, label, Enabled ? ForeColor : DeskStyle.Muted, Format);
+            if (Focused && ShowFocusCues)
+                ControlPaint.DrawFocusRectangle(e.Graphics, label, ForeColor, BackColor);
         }
     }
 
@@ -357,7 +407,10 @@ namespace SnowDesk
             base.OnClick(e);
             if (Items.Count == 0 || menu.Visible) return;
             menu.Font = Font;
-            menu.MinimumSize = new Size(Width, 0);
+            int menuWidth = Width;
+            foreach (object choice in Items)
+                menuWidth = Math.Max(menuWidth, TextRenderer.MeasureText(choice.ToString(), Font).Width + 52 * DeviceDpi / 96);
+            menu.MinimumSize = new Size(menuWidth, 0);
             if (menu.Items.Count != Items.Count)
             {
                 menu.SuspendLayout();
@@ -384,7 +437,7 @@ namespace SnowDesk
                 var item = (ToolStripMenuItem)menu.Items[index];
                 item.Text = Items[index].ToString();
                 item.Checked = index == SelectedIndex;
-                item.Size = new Size(Math.Max(120, Width - 4), Math.Max(30, Font.Height + 10));
+                item.Size = new Size(Math.Max(120, menuWidth - 4), Math.Max(30, Font.Height + 10));
             }
 
             Form owner = FindForm();
@@ -477,6 +530,7 @@ namespace SnowDesk
 
         internal DeskCard(bool hero)
         {
+            SuspendLayout();
             this.hero = hero;
             BackColor = DeskStyle.Background;
             Padding = new Padding(19, 15, 19, 15);
@@ -524,6 +578,17 @@ namespace SnowDesk
         private Settings previewSettings;
         private bool previewPlaying;
         private int previewLook = -1;
+        private readonly System.Diagnostics.Stopwatch previewTime = new System.Diagnostics.Stopwatch();
+
+        internal void ReleasePreview()
+        {
+            previewClock.Stop();
+            previewPlaying = false;
+            previewTheme = null;
+            previewLook = -1;
+            if (preview != null) preview.Dispose();
+            preview = null;
+        }
 
         internal DeskThemePreview()
         {
@@ -539,7 +604,7 @@ namespace SnowDesk
         internal void SetPreview(Settings settings, bool playing, bool economy)
         {
             previewSettings = settings;
-            int interval = economy ? 64 : 40;
+            int interval = economy ? 64 : Math.Max(40, 1000 / settings.Rate);
             if (previewClock.Interval != interval) previewClock.Interval = interval;
             DesktopTheme theme = settings.ThemeFor("", DateTime.Today);
             if (theme != previewTheme)
@@ -547,8 +612,9 @@ namespace SnowDesk
                 previewClock.Stop();
                 if (preview != null) preview.Dispose();
                 preview = theme.CreatePreview == null ? null : theme.CreatePreview();
-                if (preview != null && theme == DesktopTheme.Factory) preview.Advance(1.0 / 60, settings);
+                if (preview != null && theme != DesktopTheme.Space) preview.Advance(1.0 / 60, settings);
                 previewTheme = theme;
+                previewLook = -1;
                 Invalidate();
             }
             if (theme == DesktopTheme.Space && preview != null && previewLook != settings.SpaceLook)
@@ -557,7 +623,6 @@ namespace SnowDesk
                 preview.Advance(1.0 / 60, settings);
                 Invalidate();
             }
-            else if (theme != DesktopTheme.Space) previewLook = -1;
             previewPlaying = playing;
             UpdatePreviewPlayback();
         }
@@ -571,18 +636,17 @@ namespace SnowDesk
         private void UpdatePreviewPlayback()
         {
             if (previewClock == null) return;
-            previewClock.Enabled = Visible && previewPlaying && preview != null &&
-                ThemePreview.WindowsAllowsAnimation();
+            bool enabled = Visible && previewPlaying && preview != null && ThemePreview.WindowsAllowsAnimation();
+            if (enabled && !previewClock.Enabled) previewTime.Restart();
+            previewClock.Enabled = enabled;
         }
 
         private void AdvancePreview(object sender, EventArgs e)
         {
-            if (!ThemePreview.WindowsAllowsAnimation())
-            {
-                previewClock.Stop();
-                return;
-            }
-            preview.Advance(previewClock.Interval / 1000.0, previewSettings);
+            if (!previewClock.Enabled || preview == null) return;
+            double elapsed = previewTime.Elapsed.TotalSeconds;
+            previewTime.Restart();
+            preview.Advance(Math.Min(0.12, elapsed), previewSettings);
             Invalidate();
         }
 
@@ -638,9 +702,8 @@ namespace SnowDesk
         {
             if (disposing)
             {
-                previewPlaying = false;
+                ReleasePreview();
                 previewClock.Dispose();
-                if (preview != null) preview.Dispose();
             }
             base.Dispose(disposing);
         }

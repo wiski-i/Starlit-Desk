@@ -25,6 +25,7 @@ namespace SnowDesk
         private double clock, fanSpeed, beltSpeed, railSpeed, fanAngle, beltOffset, railOffset, readingTime, quietLevel;
         private int selected = -1, hovered = -1;
         internal Rectangle Extent { get; private set; }
+        internal bool Covered { get { return covered; } }
 
         internal FactoryScene(Forms.Screen display) : this(display.WorkingArea, false) { }
 
@@ -65,13 +66,13 @@ namespace SnowDesk
                 if (area.Width <= 0 || area.Height <= 0) continue;
                 var cover = Rectangle.FromLTRB((int)Math.Floor(area.Left), (int)Math.Floor(area.Top),
                     (int)Math.Ceiling(area.Right), (int)Math.Ceiling(area.Bottom));
-                covered |= cover.Contains(Extent);
                 for (int i = 0; i < targets.Length; i++)
                     if (cover.IntersectsWith(targets[i])) allowed[i] = Rectangle.Empty;
                 cover.Offset(-Extent.X, -Extent.Y);
                 mask.Union(cover);
                 masked = true;
             }
+            covered = masked && Canvas.CoversViewport(mask, Extent.Size);
         }
 
         internal Rectangle Target(int i) { return allowed[i]; }

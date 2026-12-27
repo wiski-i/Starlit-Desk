@@ -28,7 +28,6 @@ namespace SnowDesk
 
         private static readonly System.Drawing.RectangleF GrassBounds = new System.Drawing.RectangleF(-16, -22, 34, 24);
         private static readonly System.Drawing.RectangleF FlowerBounds = new System.Drawing.RectangleF(-18, -56, 44, 58);
-        private readonly ArtCache garnish = new ArtCache(900);
         private readonly SeasonScene scene;
         private readonly SpringOrchard orchard;
         private readonly List<Bloom> garden = new List<Bloom>();
@@ -82,6 +81,7 @@ namespace SnowDesk
                 nextLightSample = clock + 15;
             }
             daylight += (dayTarget - daylight) * (1 - Math.Exp(-seconds * 0.8));
+            orchard.Advance(seconds, settings);
             if (settings.QuietScene)
             {
                 butterflies.Clear();
@@ -91,7 +91,6 @@ namespace SnowDesk
                 return;
             }
             showGarden = settings.Has(SpringEffect.Garden);
-            orchard.Advance(seconds, settings);
             foreach (Bloom bloom in garden) bloom.Grow = Math.Min(1, bloom.Grow + bloom.Rate * seconds * scene.Pace);
             int wantButterflies = settings.Has(SpringEffect.Butterflies) ? 3 : 0;
             while (butterflies.Count < wantButterflies) AddButterfly(false);
@@ -304,12 +303,12 @@ namespace SnowDesk
                 float scale = (float)S;
                 double grassBend = bendStep / 4.0 * 3;
                 long grassKey = ((long)(b.Seed & 0xFFFF) << 8) | (uint)(bendStep + 64);
-                garnish.Draw(canvas, grassKey, b.X + 9 * S, scene.Ground, GrassBounds, scale, false,
+                scene.GardenImages.Draw(canvas, grassKey, b.X + 9 * S, scene.Ground, GrassBounds, scale, false,
                     g => SeasonArt.Grass(g, b.Seed, grassBend));
                 long flowerKey = (1L << 40) | ((long)b.Kind << 32) | ((long)b.Tint << 28) | ((long)growStep << 20) |
                     ((long)(bendStep + 64) << 8) | (uint)openStep;
                 int kind = b.Kind, tint = b.Tint;
-                garnish.Draw(canvas, flowerKey, b.X, scene.Ground, FlowerBounds, scale, false,
+                scene.GardenImages.Draw(canvas, flowerKey, b.X, scene.Ground, FlowerBounds, scale, false,
                     g => SeasonArt.Flower(g, kind, tint, growStep / 20.0, bendStep / 4.0, openStep / 8.0));
             }
         }

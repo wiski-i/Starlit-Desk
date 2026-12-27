@@ -38,6 +38,9 @@ namespace SnowDesk
         private readonly PieceLedge ground;
         private readonly PieceLedge.Painter paint;
         private readonly ISeasonCast cast;
+        internal readonly ArtCache TreeImages = new ArtCache(16);
+        internal readonly ArtCache GardenImages = new ArtCache(900);
+        private bool disposed;
         private int ambient;
         private long lastGeometry;
         private bool seeded, hasPointer, ledgesOn = true;
@@ -78,6 +81,7 @@ namespace SnowDesk
             for (int cell = 0; cell < ground.Visible.Length; cell++) ground.Visible[cell] = true;
             if (season == Season.Autumn) cast = new AutumnCast(this);
             else cast = new SpringCast(this);
+            SeasonArt.RetainSprites();
         }
 
         internal Season Season { get; private set; }
@@ -444,6 +448,11 @@ namespace SnowDesk
 
         public void Dispose()
         {
+            if (disposed) return;
+            disposed = true;
+            GardenImages.Dispose();
+            TreeImages.Dispose();
+            SeasonArt.ReleaseSprites();
             ground.Dispose();
             foreach (PieceLedge ledge in ledges.Values) ledge.Dispose();
         }
